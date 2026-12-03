@@ -1,0 +1,19 @@
+[features]
+resolution = true
+skip-lint = false
+
+# Program IDs come from target/deploy/*-keypair.json (git-ignored).
+# Back those keypairs up before deploying: losing one means a new program ID.
+[programs.localnet]
+range_market = "gEgEM3qtxqLHeMXhDwF1ZRGn64gEDG4na2c3mwX4wHr"
+math_bench = "5YMeZyPeQiqR9GvDFm4e62WdQGrkJHkgPFf3uRWxcJiR"
+
+[programs.devnet]
+range_market = "gEgEM3qtxqLHeMXhDwF1ZRGn64gEDG4na2c3mwX4wHr"
+
+[provider]
+cluster = "devnet"
+wallet = "~/.config/solana/id.json"
+
+[scripts]
+test = "make cu"

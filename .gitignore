@@ -1,0 +1,27 @@
+# OS / editors
+.DS_Store
+.idea/
+.vscode/
+*.swp
+
+# Rust / Anchor (onchain/)
+onchain/target/
+onchain/.anchor/
+onchain/test-ledger/
+onchain/node_modules/
+
+# Never commit keypairs. Program/deployer keys live outside the repo.
+*-keypair.json
+id.json
+
+# Python (reference/)
+__pycache__/
+*.pyc
+.venv/
+
+# Env files
+.env
+.env.*
+!.env.example
+
+# web/ has its own .gitignore for Next.js

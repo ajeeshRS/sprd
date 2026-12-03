@@ -1,0 +1,14 @@
+[package]
+name = "dm-math"
+version = "0.1.0"
+edition = "2021"
+description = "Fixed-point Gaussian distribution-market math (port of dm_reference.py)"
+
+[features]
+# Float conversions for tests and off-chain tooling. Never enable in the on-chain program.
+f64 = []
+
+[dependencies]
+
+[dev-dependencies]
+dm-math = { path = ".", features = ["f64"] }

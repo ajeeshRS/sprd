@@ -1,0 +1,418 @@
+//! End-to-end tests and compute-unit report for range_market, run in LiteSVM
+//! against the real SBF builds in target/deploy. Run with `make cu`.
+//!
+//! - `flows`: create_market + trade work, money moves, guards reject bad trades.
+//! - `cu_report`: measures every instruction and dm-math function, writes
+//!   harness/cu-report.md.
+
+// Test-only code: LiteSVM's error type is large, and trade() mirrors the instruction's inputs.
+#![allow(clippy::result_large_err, clippy::too_many_arguments)]
+
+use std::path::PathBuf;
+
+use anchor_lang::prelude::Pubkey;
+use anchor_lang::{AccountDeserialize, InstructionData, ToAccountMetas};
+use dm_math::Fp;
+use litesvm::types::{FailedTransactionMetadata, TransactionMetadata};
+use litesvm::LiteSVM;
+use litesvm_token::spl_token::state::Account as TokenAccount;
+use litesvm_token::{get_spl_account, spl_token, CreateAssociatedTokenAccount, CreateMint, MintTo};
+use range_market::state::{Market, Position, MARKET_SEED, POSITION_SEED, VAULT_SEED};
+use range_market::{CreateMarketParams, TradeParams};
+use solana_address::Address;
+use solana_compute_budget_interface::ComputeBudgetInstruction;
+use solana_instruction::{AccountMeta, Instruction};
+use solana_keypair::Keypair;
+use solana_message::Message;
+use solana_signer::Signer;
+use solana_transaction::Transaction;
+
+const DECIMALS: u8 = 6;
+/// Per-account write limit per block, the ceiling on trades per market per block.
+const ACCOUNT_CU_LIMIT: u64 = 12_000_000;
+const TX_CU_LIMIT: u32 = 1_400_000;
+/// Random trades in the CU report's fuzz section.
+const FUZZ_TRADES: u64 = 40;
+
+// ---------- anchor (solana 2.x) <-> litesvm (solana 3.x) glue ----------
+
+fn addr(p: Pubkey) -> Address {
+    Address::new_from_array(p.to_bytes())
+}
+
+fn pk(a: &Address) -> Pubkey {
+    Pubkey::new_from_array(a.to_bytes())
+}
+
+fn ix(program: Pubkey, accounts: impl ToAccountMetas, data: impl InstructionData) -> Instruction {
+    Instruction {
+        program_id: addr(program),
+        accounts: accounts
+            .to_account_metas(None)
+            .into_iter()
+            .map(|m| AccountMeta {
+                pubkey: addr(m.pubkey),
+                is_signer: m.is_signer,
+                is_writable: m.is_writable,
+            })
+            .collect(),
+        data: data.data(),
+    }
+}
+
+// ---------- environment ----------
+
+struct Env {
+    svm: LiteSVM,
+    creator: Keypair,
+    mint: Address,
+    creator_ata: Address,
+}
+
+fn so_path(name: &str) -> PathBuf {
+    let p = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join(format!("../target/deploy/{name}.so"));
+    assert!(p.exists(), "{} missing: run `make cu` (it builds the programs first)", p.display());
+    p
+}
+
+fn setup() -> Env {
+    let mut svm = LiteSVM::new();
+    svm.add_program_from_file(addr(range_market::ID), so_path("range_market")).unwrap();
+    svm.add_program_from_file(addr(math_bench::ID), so_path("math_bench")).unwrap();
+
+    let creator = Keypair::new();
+    svm.airdrop(&creator.pubkey(), 100_000_000_000).unwrap();
+    let mint = CreateMint::new(&mut svm, &creator).decimals(DECIMALS).send().unwrap();
+    let creator_ata = CreateAssociatedTokenAccount::new(&mut svm, &creator, &mint).send().unwrap();
+    MintTo::new(&mut svm, &creator, &mint, &creator_ata, 10_000_000_000).send().unwrap();
+    Env { svm, creator, mint, creator_ata }
+}
+
+impl Env {
+    fn send(&mut self, signers: &[&Keypair], ixs: &[Instruction]) -> Result<TransactionMetadata, FailedTransactionMetadata> {
+        let mut all = vec![ComputeBudgetInstruction::set_compute_unit_limit(TX_CU_LIMIT)];
+        all.extend_from_slice(ixs);
+        let msg = Message::new(&all, Some(&signers[0].pubkey()));
+        let tx = Transaction::new(signers, msg, self.svm.latest_blockhash());
+        let res = self.svm.send_transaction(tx);
+        self.svm.expire_blockhash(); // identical benchmark txs must not dedupe
+        res
+    }
+
+    /// A funded trader with a token account holding 1,000 tokens.
+    fn trader(&mut self) -> (Keypair, Address) {
+        let t = Keypair::new();
+        self.svm.airdrop(&t.pubkey(), 10_000_000_000).unwrap();
+        let ata = CreateAssociatedTokenAccount::new(&mut self.svm, &self.creator, &self.mint)
+            .owner(&t.pubkey())
+            .send()
+            .unwrap();
+        MintTo::new(&mut self.svm, &self.creator, &self.mint, &ata, 1_000_000_000).send().unwrap();
+        (t, ata)
+    }
+
+    fn now(&self) -> i64 {
+        self.svm.get_sysvar::<solana_clock::Clock>().unix_timestamp
+    }
+
+    fn balance(&self, token_account: &Address) -> u64 {
+        get_spl_account::<TokenAccount>(&self.svm, token_account).unwrap().amount
+    }
+
+    fn market_pdas(&self, market_id: u64) -> (Pubkey, Pubkey) {
+        let creator = pk(&self.creator.pubkey());
+        let (market, _) = Pubkey::find_program_address(
+            &[MARKET_SEED, creator.as_ref(), &market_id.to_le_bytes()],
+            &range_market::ID,
+        );
+        let (vault, _) = Pubkey::find_program_address(&[VAULT_SEED, market.as_ref()], &range_market::ID);
+        (market, vault)
+    }
+
+    /// k = 100, b = 50 tokens, starting curve N(140, 10): the dm_reference.py example.
+    fn create_market(&mut self, market_id: u64) -> Result<(TransactionMetadata, Pubkey, Pubkey), FailedTransactionMetadata> {
+        let (market, vault) = self.market_pdas(market_id);
+        let params = CreateMarketParams {
+            market_id,
+            k: Fp::from_int(100).0,
+            b: Fp::from_int(50).0,
+            mu: Fp::from_int(140).0,
+            sigma: Fp::from_int(10).0,
+            expiry_ts: self.now() + 3600,
+            pyth_feed_id: [7; 32],
+        };
+        let accounts = range_market::accounts::CreateMarket {
+            creator: pk(&self.creator.pubkey()),
+            market,
+            collateral_mint: pk(&self.mint),
+            vault,
+            creator_token: pk(&self.creator_ata),
+            token_program: pk(&spl_token::ID),
+            system_program: anchor_lang::system_program::ID,
+        };
+        let i = ix(range_market::ID, accounts, range_market::instruction::CreateMarket { params });
+        let creator = self.creator.insecure_clone();
+        let meta = self.send(&[&creator], &[i])?;
+        Ok((meta, market, vault))
+    }
+
+    fn trade(
+        &mut self,
+        trader: &Keypair,
+        trader_ata: &Address,
+        market: Pubkey,
+        vault: Pubkey,
+        nonce: u64,
+        new_mu: f64,
+        new_sigma: f64,
+        max_collateral: u64,
+    ) -> Result<(TransactionMetadata, Pubkey), FailedTransactionMetadata> {
+        let owner = pk(&trader.pubkey());
+        let (position, _) = Pubkey::find_program_address(
+            &[POSITION_SEED, market.as_ref(), owner.as_ref(), &nonce.to_le_bytes()],
+            &range_market::ID,
+        );
+        let accounts = range_market::accounts::Trade {
+            trader: owner,
+            market,
+            position,
+            collateral_mint: pk(&self.mint),
+            vault,
+            trader_token: pk(trader_ata),
+            token_program: pk(&spl_token::ID),
+            system_program: anchor_lang::system_program::ID,
+        };
+        let params = TradeParams {
+            nonce,
+            new_mu: Fp::from_f64(new_mu).0,
+            new_sigma: Fp::from_f64(new_sigma).0,
+            max_collateral,
+        };
+        let i = ix(range_market::ID, accounts, range_market::instruction::Trade { params });
+        let meta = self.send(&[trader], &[i])?;
+        Ok((meta, position))
+    }
+
+    fn account<T: AccountDeserialize>(&self, key: Pubkey) -> T {
+        let acc = self.svm.get_account(&addr(key)).expect("account missing");
+        T::try_deserialize(&mut acc.data.as_slice()).unwrap()
+    }
+
+    fn bench(&mut self, op: math_bench::Op, n: u16) -> Result<u64, String> {
+        let i = ix(math_bench::ID, math_bench::accounts::Bench {}, math_bench::instruction::Bench { op, n });
+        let creator = self.creator.insecure_clone();
+        match self.send(&[&creator], &[i]) {
+            Ok(meta) => Ok(program_cu(&meta, math_bench::ID)),
+            Err(e) => Err(failure_reason(&e)),
+        }
+    }
+}
+
+/// CU charged to `program` itself (including its CPIs), parsed from the runtime log
+/// "Program <id> consumed X of Y compute units". Excludes the compute-budget instruction.
+fn program_cu(meta: &TransactionMetadata, program: Pubkey) -> u64 {
+    let prefix = format!("Program {program} consumed ");
+    meta.logs
+        .iter()
+        .rev()
+        .find_map(|l| l.strip_prefix(&prefix)?.split(' ').next()?.parse().ok())
+        .expect("no consumed-CU log line for program")
+}
+
+fn failure_reason(e: &FailedTransactionMetadata) -> String {
+    e.meta
+        .logs
+        .iter()
+        .find(|l| l.contains("panicked") || l.contains("Error Message") || l.contains("failed"))
+        .cloned()
+        .unwrap_or_else(|| format!("{:?}", e.err))
+}
+
+fn has_error(e: &FailedTransactionMetadata, code: &str) -> bool {
+    e.meta.logs.iter().any(|l| l.contains(code))
+}
+
+// ---------- tests ----------
+
+#[test]
+fn flows() {
+    let mut env = setup();
+    let before = env.balance(&env.creator_ata.clone());
+    let (_, market, vault) = env.create_market(1).expect("create_market");
+
+    // Pool funded with b = 50 tokens.
+    assert_eq!(env.balance(&addr(vault)), 50_000_000);
+    assert_eq!(env.balance(&env.creator_ata.clone()), before - 50_000_000);
+    let m: Market = env.account(market);
+    assert_eq!((m.mu, m.sigma), (Fp::from_int(140).0, Fp::from_int(10).0));
+
+    // Trader picks $142-$148 -> N(145, 3).
+    let (alice, alice_ata) = env.trader();
+    let (_, position) = env
+        .trade(&alice, &alice_ata, market, vault, 0, 145.0, 3.0, u64::MAX)
+        .unwrap_or_else(|e| panic!("trade failed: {}", failure_reason(&e)));
+    let p: Position = env.account(position);
+    let m: Market = env.account(market);
+    assert_eq!((m.mu, m.sigma, m.trade_count), (Fp::from_int(145).0, Fp::from_int(3).0, 1));
+    assert_eq!((p.old_mu, p.new_mu), (Fp::from_int(140).0, Fp::from_int(145).0));
+    assert!(p.collateral > 0);
+    assert_eq!(env.balance(&addr(vault)), 50_000_000 + p.collateral);
+    assert_eq!(env.balance(&alice_ata), 1_000_000_000 - p.collateral);
+
+    // Same nonce again: position PDA already exists.
+    assert!(env.trade(&alice, &alice_ata, market, vault, 0, 150.0, 5.0, u64::MAX).is_err());
+
+    // Guards.
+    let e = env.trade(&alice, &alice_ata, market, vault, 1, 145.0, 3.0, u64::MAX).unwrap_err();
+    assert!(has_error(&e, "NoOpTrade"), "{:?}", e.meta.logs);
+    let e = env.trade(&alice, &alice_ata, market, vault, 2, 150.0, 1.0, u64::MAX).unwrap_err();
+    assert!(has_error(&e, "SigmaBelowFloor"), "{:?}", e.meta.logs);
+    let e = env.trade(&alice, &alice_ata, market, vault, 3, 150.0, 5.0, 1).unwrap_err();
+    assert!(has_error(&e, "SlippageExceeded"), "{:?}", e.meta.logs);
+
+    // A second trader moves the curve from Alice's.
+    let (bob, bob_ata) = env.trader();
+    let (_, bob_pos) = env.trade(&bob, &bob_ata, market, vault, 0, 138.0, 6.0, u64::MAX).unwrap();
+    let bp: Position = env.account(bob_pos);
+    assert_eq!((bp.old_mu, bp.old_sigma), (Fp::from_int(145).0, Fp::from_int(3).0));
+}
+
+#[test]
+fn cu_report() {
+    use math_bench::Op;
+    let mut env = setup();
+    let mut out = String::new();
+
+    out += "# Compute-unit report\n\n";
+    out += "Generated by `make cu` (LiteSVM, real SBF builds). Do not edit by hand.\n\n";
+
+    // ---- instructions ----
+    let (meta, market, vault) = env.create_market(1).expect("create_market");
+    let create_cu = program_cu(&meta, range_market::ID);
+    let mut rows = vec![("create_market".to_string(), Ok(create_cu))];
+
+    // Each shape trades against a fresh market at N(140, 10), so rows are comparable.
+    let (alice, alice_ata) = env.trader();
+    let shapes = [
+        (145.0, 3.0, "narrow range: N(145,3)"),
+        (138.0, 20.0, "wide range: N(138,20)"),
+        (160.0, 2.2568, "at sigma floor: N(160,2.26)"),
+        (140.0, 2.2568, "same centre, floor width: N(140,2.26)"),
+        (140.5, 10.0, "tiny shift: N(140.5,10)"),
+        (140.0, 10.3, "tiny widen: N(140,10.3)"),
+        (100.0, 2.2568, "far away: N(100,2.26)"),
+    ];
+    let mut trade_cus = vec![];
+    for (i, (mu, s, label)) in shapes.iter().enumerate() {
+        let (_, m, v) = env.create_market(100 + i as u64).expect("create_market");
+        let r = env
+            .trade(&alice, &alice_ata, m, v, 0, *mu, *s, u64::MAX)
+            .map(|(meta, _)| program_cu(&meta, range_market::ID))
+            .map_err(|e| failure_reason(&e));
+        if let Ok(cu) = r {
+            trade_cus.push(cu);
+        }
+        rows.push((format!("trade N(140,10) -> {label}"), r));
+    }
+    let _ = (market, vault);
+
+    out += "## Instructions\n\n| instruction | CU |\n|---|---:|\n";
+    for (name, r) in &rows {
+        match r {
+            Ok(cu) => out += &format!("| {name} | {cu} |\n"),
+            Err(e) => out += &format!("| {name} | failed: `{}` |\n", e.replace('|', "/")),
+        }
+    }
+
+    // ---- dm-math functions ----
+    const N: u16 = 10;
+    let base = env.bench(Op::Noop, 0).expect("noop bench");
+    let per_call = |env: &mut Env, op: Op| -> Result<u64, String> {
+        let cu = env.bench(op, N)?;
+        Ok(cu.saturating_sub(base) / N as u64)
+    };
+    out += &format!("\n## dm-math on SBF (per call, {N} calls minus empty run)\n\n| function | CU / call |\n|---|---:|\n");
+    let mut grid_point = None;
+    for (name, op) in [
+        ("loop + input setup (included in every row below)", Op::Setup),
+        ("Fp * Fp", Op::FpMul),
+        ("Fp::mul_up", Op::FpMulUp),
+        ("Fp / Fp", Op::FpDiv),
+        ("Fp::exp_neg", Op::ExpNeg),
+        ("Fp::sqrt", Op::Sqrt),
+        ("curve", Op::Curve),
+        ("payout", Op::Payout),
+        ("min_sigma", Op::MinSigma),
+        ("normal_cdf (display only)", Op::NormalCdf),
+        ("f - g at one grid point", Op::GridPoint),
+    ] {
+        match per_call(&mut env, op) {
+            Ok(cu) => {
+                if op == Op::GridPoint {
+                    grid_point = Some(cu);
+                }
+                out += &format!("| {name} | {cu} |\n");
+            }
+            Err(e) => out += &format!("| {name} | failed: `{e}` |\n"),
+        }
+    }
+    match env.bench(Op::Collateral, 1) {
+        Ok(cu) => out += &format!("| **collateral** (one full call) | **{}** |\n", cu.saturating_sub(base)),
+        Err(e) => out += &format!("| **collateral** | failed: `{e}` |\n"),
+    }
+
+    if let Some(gp) = grid_point {
+        out += "\n## For comparison: naive grid scan (one exp per curve per point)\n\n";
+        out += "| grid points | CU for the scan alone | share of 1.4M tx limit |\n|---:|---:|---:|\n";
+        for pts in [64u64, 128, 256, 512] {
+            let cu = gp * pts;
+            out += &format!("| {pts} | {cu} | {:.0}% |\n", 100.0 * cu as f64 / TX_CU_LIMIT as f64);
+        }
+    }
+
+    // ---- fuzz: random trades, each on a fresh N(140, 10) market ----
+    let mut seed: u64 = 0x00c0_ffee_1234_5678;
+    let mut rand = move || {
+        seed ^= seed >> 12;
+        seed ^= seed << 25;
+        seed ^= seed >> 27;
+        (seed.wrapping_mul(0x2545_f491_4f6c_dd1d) >> 11) as f64 / (1u64 << 53) as f64
+    };
+    let s_min = dm_math::min_sigma(Fp::from_int(100), Fp::from_int(50)).to_f64() + 1e-6;
+    let mut fuzz: Vec<(u64, f64, f64)> = vec![];
+    for i in 0..FUZZ_TRADES {
+        let (mu, s) = (140.0 + 80.0 * (rand() - 0.5), s_min + 40.0 * rand() * rand());
+        let (_, m, v) = env.create_market(1_000 + i).expect("create_market");
+        match env.trade(&alice, &alice_ata, m, v, 0, mu, s, u64::MAX) {
+            Ok((meta, _)) => fuzz.push((program_cu(&meta, range_market::ID), mu, s)),
+            Err(e) => panic!("fuzz trade N(140,10) -> N({mu:.3},{s:.3}) failed: {}", failure_reason(&e)),
+        }
+    }
+    fuzz.sort_by_key(|f| f.0);
+    let (worst, wmu, ws) = fuzz[fuzz.len() - 1];
+    out += &format!(
+        "\n## Fuzz: {} random trades from N(140,10)\n\n| min | median | max |\n|---:|---:|---:|\n| {} | {} | {} |\n\nWorst: N(140,10) -> N({wmu:.2},{ws:.2}).\n",
+        fuzz.len(),
+        fuzz[0].0,
+        fuzz[fuzz.len() / 2].0,
+        worst
+    );
+    trade_cus.push(worst);
+
+    // ---- throughput ----
+    if let Some(max_trade) = trade_cus.iter().max() {
+        out += &format!(
+            "\n## Budget\n\nWorst trade (named shapes and fuzz): **{} CU** ({:.0}% of the 200k default per-instruction limit).\nEvery trade writes the market account, so one market fits **{} trades per block**\nunder the {}M CU per-writable-account limit.\n",
+            max_trade,
+            100.0 * *max_trade as f64 / 200_000.0,
+            ACCOUNT_CU_LIMIT / max_trade,
+            ACCOUNT_CU_LIMIT / 1_000_000
+        );
+    }
+
+    let path = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("cu-report.md");
+    std::fs::write(&path, &out).unwrap();
+    println!("\n{out}\nwrote {}", path.display());
+    assert!(rows.iter().all(|(_, r)| r.is_ok()), "an instruction failed");
+    assert!(trade_cus.iter().all(|&cu| cu < 200_000), "a trade exceeds the 200k default CU limit");
+}

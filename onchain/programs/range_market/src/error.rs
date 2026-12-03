@@ -20,4 +20,22 @@ pub enum RangeMarketError {
     SlippageExceeded,
     #[msg("Token amount does not fit in u64")]
     AmountOverflow,
+    #[msg("Market has not expired yet")]
+    NotExpired,
+    #[msg("Market is already settled")]
+    AlreadySettled,
+    #[msg("Market is not settled yet")]
+    NotSettled,
+    #[msg("Not a Pyth PriceUpdateV2 account")]
+    BadPriceAccount,
+    #[msg("Price update has too few guardian signatures")]
+    InsufficientVerification,
+    #[msg("Price update is for a different feed")]
+    WrongFeed,
+    #[msg("Price update does not cover the expiry time")]
+    PriceNotAtExpiry,
+    #[msg("Price must be positive")]
+    InvalidPrice,
+    #[msg("Backing already withdrawn")]
+    AlreadyWithdrawn,
 }

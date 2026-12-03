@@ -46,6 +46,7 @@ pub struct Market {
     pub status: MarketStatus,
     /// Settlement price x* (raw Fp), set by settle.
     pub outcome: i128,
+    pub creator_withdrawn: bool,
     pub bump: u8,
     pub vault_bump: u8,
 }
@@ -56,7 +57,7 @@ impl Market {
     }
 }
 
-/// One trade. The payout at settlement is collateral + g(x*) - f(x*),
+/// One trade, closed when claimed. The payout at settlement is collateral + g(x*) - f(x*),
 /// where f = (old_mu, old_sigma) and g = (new_mu, new_sigma).
 #[account]
 #[derive(InitSpace)]
@@ -72,7 +73,6 @@ pub struct Position {
     pub new_sigma: i128,
     /// Collateral posted, in token base units.
     pub collateral: u64,
-    pub claimed: bool,
     pub bump: u8,
 }
 
@@ -87,4 +87,26 @@ pub struct Traded {
     pub new_sigma: i128,
     pub collateral: u64,
     pub trade_count: u64,
+}
+
+#[event]
+pub struct Settled {
+    pub market: Pubkey,
+    /// Raw Fp settlement price.
+    pub outcome: i128,
+    pub publish_time: i64,
+}
+
+#[event]
+pub struct Claimed {
+    pub market: Pubkey,
+    pub position: Pubkey,
+    pub owner: Pubkey,
+    pub amount: u64,
+}
+
+#[event]
+pub struct BackingWithdrawn {
+    pub market: Pubkey,
+    pub amount: u64,
 }

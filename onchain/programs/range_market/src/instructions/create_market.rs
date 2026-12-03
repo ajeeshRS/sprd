@@ -108,6 +108,7 @@ pub fn create_market_handler(ctx: Context<CreateMarket>, p: CreateMarketParams) 
         trade_count: 0,
         status: MarketStatus::Open,
         outcome: 0,
+        creator_withdrawn: false,
         bump: ctx.bumps.market,
         vault_bump: ctx.bumps.vault,
     });

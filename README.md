@@ -15,7 +15,7 @@ Based on Paradigm's "Distribution Markets" (Dec 2024).
 │   ├── crates/
 │   │   └── dm-math/         fixed-point market math (Q40 binary), no floats, no deps
 │   ├── programs/
-│   │   ├── range_market/    the market: create_market, trade (settle, claim: Dec 5)
+│   │   ├── range_market/    the market: create_market, trade, settle, claim, withdraw_backing
 │   │   └── math_bench/      benchmark-only program, never deployed
 │   └── harness/             LiteSVM end-to-end tests + cu-report.md
 ├── reference/               Python ground truth for the math
@@ -27,6 +27,20 @@ Based on Paradigm's "Distribution Markets" (Dec 2024).
 Each part builds on its own. Rust never reaches into `web/`, and the only link
 between `reference/` and `onchain/` is the generated vectors file
 (`onchain/crates/dm-math/tests/data/vectors.csv`), which is committed.
+
+## Market lifecycle
+
+1. `create_market`: anyone funds a pool with `b` tokens and sets the starting curve and expiry.
+2. `trade`: move the curve to (mu, sigma), post collateral = guaranteed max loss.
+3. `settle` (permissionless, after expiry): post the Pyth price update for the expiry
+   time and settle in the same transaction. Only the unique update with
+   `prev_publish_time < expiry <= publish_time` is accepted, so the settler cannot
+   pick a favourable price (fallback: any update within 60s of expiry, after 10 min).
+4. `claim`: each trader receives collateral + g(x*) - f(x*); the position closes and
+   its rent returns to the trader. Several claims can share one transaction.
+5. `withdraw_backing`: the creator receives backing + f_first(x*) - f_last(x*).
+   Payouts telescope, every side rounds down, so the vault always covers everyone
+   (tested at 10 settlement prices; leftover dust is a few base units).
 
 ## Commands
 
@@ -59,8 +73,11 @@ Measured in LiteSVM on the real SBF build (`make -C onchain cu`, full table in
 
 | instruction | CU |
 |---|---:|
-| create_market | ~25k |
-| trade (named shapes + 40 random) | median ~103k, worst ~156k |
+| create_market | ~26k |
+| trade (named shapes + 40 random) | median ~103k, worst ~160k |
+| settle (reads the Pyth price account) | ~4k |
+| claim | ~19k |
+| withdraw_backing | ~20k |
 
 Every trade fits the **200k default** per-instruction limit; the harness fails if
 one doesn't. `trade` is dominated by `collateral`, which computes a *guaranteed*

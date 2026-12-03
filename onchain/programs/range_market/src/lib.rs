@@ -13,12 +13,13 @@
 //! default, so no compute-budget instruction is required. Clients should still
 //! set a tighter limit (e.g. 180k) so priority fees are priced on less CU.
 //!
-//! Dec 4: create_market, trade. Dec 5: settle (Pyth, same transaction) and claim.
+//! Lifecycle: create_market -> trade* -> (expiry) settle -> claim* + withdraw_backing.
 
 use anchor_lang::prelude::*;
 
 pub mod error;
 pub mod instructions;
+pub mod pyth;
 pub mod state;
 
 pub use instructions::*;
@@ -38,5 +39,21 @@ pub mod range_market {
     /// Move the market curve to (new_mu, new_sigma) and open a position.
     pub fn trade(ctx: Context<Trade>, params: TradeParams) -> Result<()> {
         instructions::trade::trade_handler(ctx, params)
+    }
+
+    /// Permissionless: settle an expired market with the Pyth price at expiry.
+    /// Pair with Pyth's post-update instruction in the same transaction.
+    pub fn settle(ctx: Context<Settle>) -> Result<()> {
+        instructions::settle::settle_handler(ctx)
+    }
+
+    /// Pay out a settled position and close it (rent back to the owner).
+    pub fn claim(ctx: Context<Claim>) -> Result<()> {
+        instructions::claim::claim_handler(ctx)
+    }
+
+    /// Creator takes back what is left of the pool after settlement.
+    pub fn withdraw_backing(ctx: Context<WithdrawBacking>) -> Result<()> {
+        instructions::withdraw_backing::withdraw_backing_handler(ctx)
     }
 }

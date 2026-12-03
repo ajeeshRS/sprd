@@ -16,6 +16,7 @@ math_bench = { path = "../programs/math_bench", features = ["no-entrypoint"] }
 range_market = { path = "../programs/range_market", features = ["no-entrypoint"] }
 litesvm = "0.18"
 litesvm-token = "0.18.3"
+solana-account = "4"
 solana-address = "2"
 solana-clock = "3"
 solana-compute-budget-interface = "3"

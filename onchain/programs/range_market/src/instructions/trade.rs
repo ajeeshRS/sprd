@@ -102,7 +102,6 @@ pub fn trade_handler(ctx: Context<Trade>, p: TradeParams) -> Result<()> {
         new_mu: p.new_mu,
         new_sigma: p.new_sigma,
         collateral,
-        claimed: false,
         bump: ctx.bumps.position,
     });
 

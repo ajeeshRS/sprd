@@ -2,6 +2,8 @@
 //! against the real SBF builds in target/deploy. Run with `make cu`.
 //!
 //! - `flows`: create_market + trade work, money moves, guards reject bad trades.
+//! - `settle_and_claim`: Pyth settlement rules, claims, creator withdrawal.
+//! - `solvent_at_every_outcome`: the vault pays everyone at many settlement prices.
 //! - `cu_report`: measures every instruction and dm-math function, writes
 //!   harness/cu-report.md.
 
@@ -17,7 +19,8 @@ use litesvm::types::{FailedTransactionMetadata, TransactionMetadata};
 use litesvm::LiteSVM;
 use litesvm_token::spl_token::state::Account as TokenAccount;
 use litesvm_token::{get_spl_account, spl_token, CreateAssociatedTokenAccount, CreateMint, MintTo};
-use range_market::state::{Market, Position, MARKET_SEED, POSITION_SEED, VAULT_SEED};
+use range_market::pyth::PYTH_RECEIVER_ID;
+use range_market::state::{Market, MarketStatus, Position, MARKET_SEED, POSITION_SEED, VAULT_SEED};
 use range_market::{CreateMarketParams, TradeParams};
 use solana_address::Address;
 use solana_compute_budget_interface::ComputeBudgetInstruction;
@@ -28,6 +31,8 @@ use solana_signer::Signer;
 use solana_transaction::Transaction;
 
 const DECIMALS: u8 = 6;
+/// Pyth feed id the test markets settle against.
+const FEED: [u8; 32] = [7; 32];
 /// Per-account write limit per block, the ceiling on trades per market per block.
 const ACCOUNT_CU_LIMIT: u64 = 12_000_000;
 const TX_CU_LIMIT: u32 = 1_400_000;
@@ -139,7 +144,7 @@ impl Env {
             mu: Fp::from_int(140).0,
             sigma: Fp::from_int(10).0,
             expiry_ts: self.now() + 3600,
-            pyth_feed_id: [7; 32],
+            pyth_feed_id: FEED,
         };
         let accounts = range_market::accounts::CreateMarket {
             creator: pk(&self.creator.pubkey()),
@@ -196,6 +201,78 @@ impl Env {
     fn account<T: AccountDeserialize>(&self, key: Pubkey) -> T {
         let acc = self.svm.get_account(&addr(key)).expect("account missing");
         T::try_deserialize(&mut acc.data.as_slice()).unwrap()
+    }
+
+    fn set_clock(&mut self, unix_timestamp: i64) {
+        let mut c = self.svm.get_sysvar::<solana_clock::Clock>();
+        c.unix_timestamp = unix_timestamp;
+        self.svm.set_sysvar(&c);
+    }
+
+    /// Plant a Pyth PriceUpdateV2 account, as the Pyth Receiver would after verifying
+    /// a Wormhole message. `partial = Some(n)` marks it partially verified with n signatures.
+    fn post_price(&mut self, feed: [u8; 32], price: i64, expo: i32, publish: i64, prev: i64, partial: Option<u8>, owner: Pubkey) -> Pubkey {
+        let mut d = vec![34, 241, 35, 99, 157, 126, 244, 205]; // sha256("account:PriceUpdateV2")[..8]
+        d.extend_from_slice(&[9; 32]); // write_authority
+        match partial {
+            None => d.push(1),
+            Some(n) => d.extend_from_slice(&[0, n]),
+        }
+        d.extend_from_slice(&feed);
+        d.extend_from_slice(&price.to_le_bytes());
+        d.extend_from_slice(&1_000u64.to_le_bytes()); // conf
+        d.extend_from_slice(&expo.to_le_bytes());
+        d.extend_from_slice(&publish.to_le_bytes());
+        d.extend_from_slice(&prev.to_le_bytes());
+        d.extend_from_slice(&price.to_le_bytes()); // ema_price
+        d.extend_from_slice(&1_000u64.to_le_bytes()); // ema_conf
+        d.extend_from_slice(&1u64.to_le_bytes()); // posted_slot
+        let key = Pubkey::new_unique();
+        let acc = solana_account::Account { lamports: 10_000_000, data: d, owner: addr(owner), executable: false, rent_epoch: 0 };
+        self.svm.set_account(addr(key), acc).unwrap();
+        key
+    }
+
+    /// Settle at `price` (dollars, sent as a Pyth price with expo -8) using an update
+    /// that brackets the expiry exactly.
+    fn settle_at(&mut self, market: Pubkey, price: f64) -> Result<TransactionMetadata, FailedTransactionMetadata> {
+        let t = self.account::<Market>(market).expiry_ts;
+        let pu = self.post_price(FEED, (price * 1e8).round() as i64, -8, t + 1, t - 1, None, PYTH_RECEIVER_ID);
+        self.settle(market, pu)
+    }
+
+    fn settle(&mut self, market: Pubkey, price_update: Pubkey) -> Result<TransactionMetadata, FailedTransactionMetadata> {
+        let i = ix(range_market::ID, range_market::accounts::Settle { market, price_update }, range_market::instruction::Settle {});
+        let creator = self.creator.insecure_clone();
+        self.send(&[&creator], &[i])
+    }
+
+    fn claim(&mut self, owner: &Keypair, owner_ata: &Address, market: Pubkey, vault: Pubkey, position: Pubkey) -> Result<TransactionMetadata, FailedTransactionMetadata> {
+        let accounts = range_market::accounts::Claim {
+            owner: pk(&owner.pubkey()),
+            market,
+            position,
+            collateral_mint: pk(&self.mint),
+            vault,
+            owner_token: pk(owner_ata),
+            token_program: pk(&spl_token::ID),
+        };
+        let i = ix(range_market::ID, accounts, range_market::instruction::Claim {});
+        self.send(&[owner], &[i])
+    }
+
+    fn withdraw_backing(&mut self, market: Pubkey, vault: Pubkey) -> Result<TransactionMetadata, FailedTransactionMetadata> {
+        let accounts = range_market::accounts::WithdrawBacking {
+            creator: pk(&self.creator.pubkey()),
+            market,
+            collateral_mint: pk(&self.mint),
+            vault,
+            creator_token: pk(&self.creator_ata),
+            token_program: pk(&spl_token::ID),
+        };
+        let i = ix(range_market::ID, accounts, range_market::instruction::WithdrawBacking {});
+        let creator = self.creator.insecure_clone();
+        self.send(&[&creator], &[i])
     }
 
     fn bench(&mut self, op: math_bench::Op, n: u16) -> Result<u64, String> {
@@ -277,6 +354,132 @@ fn flows() {
     assert_eq!((bp.old_mu, bp.old_sigma), (Fp::from_int(145).0, Fp::from_int(3).0));
 }
 
+/// What `claim` should pay, computed off-chain with the same dm-math code.
+fn expected_claim(m: &Market, p: &Position) -> u64 {
+    use dm_math::{payout, Gaussian};
+    let old = Gaussian::new(Fp(p.old_mu), Fp(p.old_sigma));
+    let new = Gaussian::new(Fp(p.new_mu), Fp(p.new_sigma));
+    let pnl = payout(Fp(m.outcome), old, new, Fp(m.k)).to_units_floor(m.decimals as u32);
+    (p.collateral as i128 + pnl) as u64
+}
+
+/// Three traders on one market; returns (market, vault, [(trader, ata, position)]).
+fn three_trades(env: &mut Env, market_id: u64) -> (Pubkey, Pubkey, Vec<(Keypair, Address, Pubkey)>) {
+    let (_, market, vault) = env.create_market(market_id).expect("create_market");
+    let mut out = vec![];
+    for (mu, s) in [(145.0, 3.0), (138.0, 6.0), (150.0, 4.0)] {
+        let (t, ata) = env.trader();
+        let (_, pos) = env.trade(&t, &ata, market, vault, 0, mu, s, u64::MAX).expect("trade");
+        out.push((t, ata, pos));
+    }
+    (market, vault, out)
+}
+
+#[test]
+fn settle_and_claim() {
+    let mut env = setup();
+    let (market, vault, traders) = three_trades(&mut env, 1);
+    let expiry = env.account::<Market>(market).expiry_ts;
+
+    // Too early.
+    let e = env.settle_at(market, 142.35).unwrap_err();
+    assert!(has_error(&e, "NotExpired"), "{:?}", e.meta.logs);
+    env.set_clock(expiry + 5);
+
+    // Rejected price accounts.
+    let (t, rx) = (expiry, PYTH_RECEIVER_ID);
+    let cases = [
+        (env.post_price([8; 32], 14_235_000_000, -8, t + 1, t - 1, None, rx), "WrongFeed"),
+        (env.post_price(FEED, 14_235_000_000, -8, t + 1, t - 1, Some(3), rx), "InsufficientVerification"),
+        (env.post_price(FEED, 14_235_000_000, -8, t + 3, t + 1, None, rx), "PriceNotAtExpiry"),
+        (env.post_price(FEED, 14_235_000_000, -8, t - 1, t - 3, None, rx), "PriceNotAtExpiry"),
+        (env.post_price(FEED, -5, -8, t + 1, t - 1, None, rx), "InvalidPrice"),
+        (env.post_price(FEED, 14_235_000_000, -8, t + 1, t - 1, None, Pubkey::new_unique()), "BadPriceAccount"),
+    ];
+    for (pu, code) in cases {
+        let e = env.settle(market, pu).unwrap_err();
+        assert!(has_error(&e, code), "expected {code}: {:?}", e.meta.logs);
+    }
+    // Claims before settlement fail.
+    let (a, a_ata, a_pos) = &traders[0];
+    let e = env.claim(a, a_ata, market, vault, *a_pos).unwrap_err();
+    assert!(has_error(&e, "NotSettled"), "{:?}", e.meta.logs);
+
+    // Partially verified with enough signatures, exact bracket: settles at 142.35.
+    let pu = env.post_price(FEED, 14_235_000_000, -8, t + 1, t - 1, Some(5), rx);
+    env.settle(market, pu).expect("settle");
+    let m: Market = env.account(market);
+    assert_eq!(m.status, MarketStatus::Settled);
+    assert_eq!(m.outcome, Fp::from_decimal(14_235_000_000, -8).0);
+    assert!(env.settle_at(market, 150.0).is_err(), "settled twice");
+    let (late, late_ata) = env.trader();
+    assert!(env.trade(&late, &late_ata, market, vault, 0, 141.0, 5.0, u64::MAX).is_err(), "traded after settlement");
+
+    // Each claim pays exactly collateral + floor(g(x*) - f(x*)) and closes the position.
+    let vault_before = env.balance(&addr(vault));
+    let mut paid = 0;
+    for (t, ata, pos) in &traders {
+        let want = expected_claim(&m, &env.account::<Position>(*pos));
+        let before = env.balance(ata);
+        env.claim(t, ata, market, vault, *pos).expect("claim");
+        assert_eq!(env.balance(ata) - before, want);
+        assert!(env.svm.get_account(&addr(*pos)).is_none_or(|a| a.data.is_empty()), "position not closed");
+        assert!(env.claim(t, ata, market, vault, *pos).is_err(), "claimed twice");
+        paid += want;
+    }
+
+    // Creator gets backing + f_first(x*) - f_last(x*); only rounding dust is left.
+    let before = env.balance(&env.creator_ata.clone());
+    env.withdraw_backing(market, vault).expect("withdraw_backing");
+    let creator_got = env.balance(&env.creator_ata.clone()) - before;
+    paid += creator_got;
+    let e = env.withdraw_backing(market, vault).unwrap_err();
+    assert!(has_error(&e, "AlreadyWithdrawn"), "{:?}", e.meta.logs);
+    let dust = env.balance(&addr(vault));
+    assert_eq!(vault_before - paid, dust);
+    assert!(dust <= traders.len() as u64 + 1, "dust {dust} too large");
+}
+
+#[test]
+fn fallback_settlement_after_grace() {
+    let mut env = setup();
+    let (_, market, _) = env.create_market(2).expect("create_market");
+    let t = env.account::<Market>(market).expiry_ts;
+    // No update brackets the expiry (prev_publish_time >= expiry): only the fallback applies.
+    let pu = env.post_price(FEED, 15_000_000_000, -8, t + 30, t + 20, None, PYTH_RECEIVER_ID);
+    env.set_clock(t + 100);
+    let e = env.settle(market, pu).unwrap_err();
+    assert!(has_error(&e, "PriceNotAtExpiry"), "{:?}", e.meta.logs);
+    env.set_clock(t + range_market::SETTLE_FALLBACK_AFTER_SECS);
+    env.settle(market, pu).expect("fallback settle");
+    // Outside the fallback window is still rejected (on a fresh market).
+    let (_, m2, _) = env.create_market(3).expect("create_market");
+    let t2 = env.account::<Market>(m2).expiry_ts;
+    env.set_clock(t2 + range_market::SETTLE_FALLBACK_AFTER_SECS);
+    let late = env.post_price(FEED, 15_000_000_000, -8, t2 + 61, t2 + 59, None, PYTH_RECEIVER_ID);
+    assert!(env.settle(m2, late).is_err());
+}
+
+/// The vault pays every trader and the creator at many settlement prices,
+/// from deep in the tails to dead centre.
+#[test]
+fn solvent_at_every_outcome() {
+    for (i, price) in [60.0, 120.0, 135.0, 140.0, 142.35, 145.0, 147.9, 150.0, 160.0, 230.0].into_iter().enumerate() {
+        let mut env = setup();
+        let (market, vault, traders) = three_trades(&mut env, 10 + i as u64);
+        let t = env.account::<Market>(market).expiry_ts;
+        env.set_clock(t + 1);
+        env.settle_at(market, price).expect("settle");
+        let start = env.balance(&addr(vault));
+        for (tr, ata, pos) in &traders {
+            env.claim(tr, ata, market, vault, *pos).unwrap_or_else(|e| panic!("claim at {price}: {}", failure_reason(&e)));
+        }
+        env.withdraw_backing(market, vault).unwrap_or_else(|e| panic!("withdraw at {price}: {}", failure_reason(&e)));
+        let dust = env.balance(&addr(vault));
+        assert!(dust <= 4, "price {price}: dust {dust} of {start}");
+    }
+}
+
 #[test]
 fn cu_report() {
     use math_bench::Op;
@@ -315,6 +518,22 @@ fn cu_report() {
         rows.push((format!("trade N(140,10) -> {label}"), r));
     }
     let _ = (market, vault);
+
+    // settle / claim / withdraw_backing on a market with one trade.
+    {
+        let (_, m, v) = env.create_market(200).expect("create_market");
+        let (_, pos) = env.trade(&alice, &alice_ata, m, v, 0, 145.0, 3.0, u64::MAX).expect("trade");
+        let t = env.account::<Market>(m).expiry_ts;
+        let now = env.now();
+        env.set_clock(t + 1);
+        let settle = env.settle_at(m, 146.0).map(|x| program_cu(&x, range_market::ID)).map_err(|e| failure_reason(&e));
+        let claim = env.claim(&alice, &alice_ata, m, v, pos).map(|x| program_cu(&x, range_market::ID)).map_err(|e| failure_reason(&e));
+        let withdraw = env.withdraw_backing(m, v).map(|x| program_cu(&x, range_market::ID)).map_err(|e| failure_reason(&e));
+        rows.push(("settle (Pyth price account read)".to_string(), settle));
+        rows.push(("claim".to_string(), claim));
+        rows.push(("withdraw_backing".to_string(), withdraw));
+        env.set_clock(now); // later markets expire relative to the original clock
+    }
 
     out += "## Instructions\n\n| instruction | CU |\n|---|---:|\n";
     for (name, r) in &rows {

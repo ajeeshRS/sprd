@@ -20,8 +20,9 @@ custom-heap = []
 custom-panic = []
 
 [dependencies]
-anchor-lang = "0.32.1"
-anchor-spl = "0.32.1"
+anchor-lang = "1.2.2"
+anchor-spl = "1.2.2"
+pyth-solana-receiver-sdk = "2.0.0"
 dm-math = { path = "../../crates/dm-math" }
 
 [lints.rust]

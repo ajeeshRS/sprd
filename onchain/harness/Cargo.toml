@@ -7,10 +7,10 @@ publish = false
 
 [dependencies]
 
-# LiteSVM is on the solana 3.x/4.x crates; the programs are on anchor 0.32 (solana 2.x).
+# LiteSVM is on solana-address 2.x; the programs are on anchor 1.2 (solana-address 1.x).
 # The two never share types: tests/cu.rs converts pubkeys and instructions by bytes.
 [dev-dependencies]
-anchor-lang = "0.32.1"
+anchor-lang = "1.2.2"
 dm-math = { path = "../crates/dm-math", features = ["f64"] }
 math_bench = { path = "../programs/math_bench", features = ["no-entrypoint"] }
 range_market = { path = "../programs/range_market", features = ["no-entrypoint"] }

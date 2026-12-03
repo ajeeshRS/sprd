@@ -26,8 +26,6 @@ pub enum RangeMarketError {
     AlreadySettled,
     #[msg("Market is not settled yet")]
     NotSettled,
-    #[msg("Not a Pyth PriceUpdateV2 account")]
-    BadPriceAccount,
     #[msg("Price update has too few guardian signatures")]
     InsufficientVerification,
     #[msg("Price update is for a different feed")]

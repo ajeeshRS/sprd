@@ -81,7 +81,7 @@ pub fn trade_handler(ctx: Context<Trade>, p: TradeParams) -> Result<()> {
 
     transfer_checked(
         CpiContext::new(
-            ctx.accounts.token_program.to_account_info(),
+            ctx.accounts.token_program.key(),
             TransferChecked {
                 from: ctx.accounts.trader_token.to_account_info(),
                 mint: ctx.accounts.collateral_mint.to_account_info(),

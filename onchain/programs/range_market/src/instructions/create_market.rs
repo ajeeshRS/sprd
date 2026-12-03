@@ -78,7 +78,7 @@ pub fn create_market_handler(ctx: Context<CreateMarket>, p: CreateMarketParams) 
     let backing = to_u64(b.to_units_ceil(decimals as u32))?;
     transfer_checked(
         CpiContext::new(
-            ctx.accounts.token_program.to_account_info(),
+            ctx.accounts.token_program.key(),
             TransferChecked {
                 from: ctx.accounts.creator_token.to_account_info(),
                 mint: ctx.accounts.collateral_mint.to_account_info(),

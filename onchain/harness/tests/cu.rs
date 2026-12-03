@@ -39,7 +39,7 @@ const TX_CU_LIMIT: u32 = 1_400_000;
 /// Random trades in the CU report's fuzz section.
 const FUZZ_TRADES: u64 = 40;
 
-// ---------- anchor (solana 2.x) <-> litesvm (solana 3.x) glue ----------
+// ---------- anchor (solana-address 1.x) <-> litesvm (solana-address 2.x) glue ----------
 
 fn addr(p: Pubkey) -> Address {
     Address::new_from_array(p.to_bytes())
@@ -394,7 +394,7 @@ fn settle_and_claim() {
         (env.post_price(FEED, 14_235_000_000, -8, t + 3, t + 1, None, rx), "PriceNotAtExpiry"),
         (env.post_price(FEED, 14_235_000_000, -8, t - 1, t - 3, None, rx), "PriceNotAtExpiry"),
         (env.post_price(FEED, -5, -8, t + 1, t - 1, None, rx), "InvalidPrice"),
-        (env.post_price(FEED, 14_235_000_000, -8, t + 1, t - 1, None, Pubkey::new_unique()), "BadPriceAccount"),
+        (env.post_price(FEED, 14_235_000_000, -8, t + 1, t - 1, None, Pubkey::new_unique()), "AccountOwnedByWrongProgram"),
     ];
     for (pu, code) in cases {
         let e = env.settle(market, pu).unwrap_err();

@@ -44,7 +44,8 @@ between `reference/` and `onchain/` is the generated vectors file
 
 ## Commands
 
-Run from the repo root.
+Requires Anchor CLI 1.2.2 (`avm install 1.2.2 && avm use 1.2.2`, pinned in
+`onchain/Anchor.toml`) and Solana CLI 3.x. Run from the repo root.
 
 ```bash
 # Python reference self-checks
@@ -73,11 +74,11 @@ Measured in LiteSVM on the real SBF build (`make -C onchain cu`, full table in
 
 | instruction | CU |
 |---|---:|
-| create_market | ~26k |
-| trade (named shapes + 40 random) | median ~103k, worst ~160k |
-| settle (reads the Pyth price account) | ~4k |
-| claim | ~19k |
-| withdraw_backing | ~20k |
+| create_market | ~24k |
+| trade (named shapes + 40 random) | median ~106k, worst ~157k |
+| settle (reads the Pyth price account) | ~5k |
+| claim | ~21k |
+| withdraw_backing | ~22k |
 
 Every trade fits the **200k default** per-instruction limit; the harness fails if
 one doesn't. `trade` is dominated by `collateral`, which computes a *guaranteed*

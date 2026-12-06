@@ -55,7 +55,7 @@ export function Hero() {
           {CATEGORY}
         </h1>
         <p className="rise mt-[clamp(1rem,2.8vh,1.75rem)] max-w-[44ch] text-[0.9375rem] leading-relaxed text-muted sm:text-base" style={rise(80)}>
-          Pick where a price will be at a set time. See your max loss before you sign. Get paid by how close it lands.
+          Trade which way a price goes and how much it moves, on one curve. Your max loss is set before you sign, and you&apos;re paid by how close it lands.
         </p>
         {/* Over the colourful liquid: a solid white primary and a frosted-glass secondary. */}
         <div data-fluid-ceiling className="rise mt-[clamp(1.25rem,4vh,2.25rem)] flex flex-wrap items-center justify-center gap-3" style={rise(160)}>

@@ -10,9 +10,11 @@ const COLUMNS: { title: string; links: FooterLink[] }[] = [
   {
     title: "Product",
     links: [
-      { label: "Live markets", href: "/markets" },
+      { label: "Markets", href: "/markets" },
+      { label: "Hedge a perp", href: "/hedge" },
+      { label: "Back a market", href: "/back" },
+      { label: "Forecasts", href: "/forecasts" },
       { label: "Portfolio", href: "/portfolio" },
-      { label: "How it works", href: "/#how" },
     ],
   },
   {
@@ -35,6 +37,7 @@ const COLUMNS: { title: string; links: FooterLink[] }[] = [
     links: [
       { label: "Solana", href: "https://solana.com" },
       { label: "Pyth", href: "https://pyth.network" },
+      { label: "Phoenix", href: "https://phoenix.trade" },
       { label: "Anchor", href: "https://www.anchor-lang.com" },
     ],
   },

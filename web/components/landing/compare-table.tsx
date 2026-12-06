@@ -9,8 +9,10 @@ const ROWS: { label: string; sprd: Cell; brackets: Cell; perps: Cell }[] = [
   { label: "Trade any price range", sprd: "yes", brackets: "Fixed brackets", perps: "no" },
   { label: "Paid by how close you land", sprd: "yes", brackets: "no", perps: "no" },
   { label: "Max loss known before you sign", sprd: "yes", brackets: "yes", perps: "Isolated margin" },
+  { label: "No liquidations", sprd: "yes", brackets: "yes", perps: "no" },
   { label: "One pool prices every outcome", sprd: "yes", brackets: "One book per bracket", perps: "no" },
   { label: "Trade volatility (Calm, Wild)", sprd: "yes", brackets: "no", perps: "no" },
+  { label: "Hedge a perp at the close", sprd: "yes", brackets: "One price level", perps: "no" },
   { label: "Settles at a set time, on Pyth", sprd: "yes", brackets: "Varies", perps: "no" },
 ];
 

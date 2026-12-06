@@ -1,26 +1,306 @@
 @import "tailwindcss";
 
-:root {
-  --background: #ffffff;
-  --foreground: #171717;
+/*
+ * Design tokens, sampled from the moodboard's onboarding cards: a near-black canvas, quiet
+ * charcoal cards with hairline borders, one cyan-to-blue gradient for action and brand.
+ *   ink / ink-2 / muted / ghost   text, brightest to faintest
+ *   surface    cards;  raised / sunken: controls on cards;  field: inputs;  track: sliders
+ *   brand      the cyan-to-blue gradient (brand-light -> brand -> brand-deep); the trader's curve ("you")
+ *   crowd      the market's current curve: neutral, it's the backdrop
+ *   gain/loss  profit and loss only, always paired with a sign
+ */
+@theme {
+  --color-canvas: #0a0a0a;
+  --color-surface: #0c0c0c;
+  --color-raised: #141414;
+  --color-sunken: #1e1e1e;
+  --color-line: #1a1a1a;
+  --color-field: #151521;
+  --color-track: #28272a;
+  --color-selected: #568294;
+
+  --color-ink: #ffffff;
+  --color-ink-2: #c7c7c9;
+  --color-muted: #727274;
+  --color-ghost: #3f3f3f;
+
+  /* Brand: the moodboard's button gradient, cyan to deep blue. */
+  --color-brand: #4081f9;
+  --color-brand-light: #5dd1fe;
+  --color-brand-deep: #313ffe;
+  --color-brand-on-dark: #5dd1fe;
+  --color-brand-sky: #101a33; /* blue-tinted surface (soft tags, tinted blocks) */
+
+  --color-you: #4081f9;
+  --color-you-soft: #101a33;
+  --color-crowd: #a3a3a8;
+  --color-crowd-soft: #1a1a1c;
+
+  --color-gain: #16cea3;
+  --color-gain-soft: #0c3129;
+  --color-loss: #ff5c66;
+
+  --font-sans: var(--font-geist-sans), ui-sans-serif, system-ui, sans-serif;
+  --font-mono: var(--font-geist-mono), ui-monospace, monospace;
+
+  --radius-card: 1rem;
+
+  /* Motion tokens (Emil Kowalski): strong custom curves, never ease-in. */
+  --ease-out: cubic-bezier(0.23, 1, 0.32, 1);
+  --ease-in-out: cubic-bezier(0.77, 0, 0.175, 1);
+  --ease-drawer: cubic-bezier(0.32, 0.72, 0, 1);
 }
 
-@theme inline {
-  --color-background: var(--background);
-  --color-foreground: var(--foreground);
-  --font-sans: var(--font-geist-sans);
-  --font-mono: var(--font-geist-mono);
+html {
+  background: var(--color-canvas);
+  color: var(--color-ink);
+  color-scheme: dark;
+  -webkit-tap-highlight-color: transparent;
 }
 
-@media (prefers-color-scheme: dark) {
-  :root {
-    --background: #0a0a0a;
-    --foreground: #ededed;
+/*
+ * Desktop scale: on large screens the whole UI renders 25% larger (as if the browser were at
+ * 125%), with a halfway step on small laptops. Every size is in rem, so it all scales together;
+ * media queries ignore this (they always use the browser's 16px), so breakpoints don't move.
+ */
+@media (min-width: 1024px) {
+  html {
+    font-size: 112.5%;
+  }
+}
+@media (min-width: 1280px) {
+  html {
+    font-size: 125%;
+  }
+}
+/* Short laptop screens (720–800px tall): step the scale back so a whole screen of the app
+   (chart + trade panel, the hero) still fits without scrolling. */
+@media (min-width: 1280px) and (max-height: 800px) {
+  html {
+    font-size: 112.5%;
+  }
+}
+@media (min-width: 1024px) and (max-height: 680px) {
+  html {
+    font-size: 100%;
   }
 }
 
 body {
-  background: var(--background);
-  color: var(--foreground);
-  font-family: Arial, Helvetica, sans-serif;
+  font-family: var(--font-sans);
+  font-feature-settings: "ss01", "cv11";
+}
+
+::selection {
+  background: color-mix(in oklab, var(--color-brand) 45%, transparent);
+}
+
+/* The moodboard's button gradient, for primary actions and brand fills. */
+.bg-brand-gradient {
+  background-image: linear-gradient(90deg, var(--color-brand-light), var(--color-brand) 55%, var(--color-brand-deep));
+}
+/* Gradient buttons, glassed: the brand gradient under a curved lens. A specular band
+   across the top, a lit top edge and soft inner rim, a cyan glow pooling at the bottom
+   (light passing through), and a coloured drop shadow. Hover lifts the light a touch. */
+.btn-glass {
+  --sheen: 0.22;
+  color: #fff;
+  background-image:
+    radial-gradient(120% 70% at 50% -10%, rgb(255 255 255 / var(--sheen)), transparent 60%),
+    linear-gradient(180deg, rgb(255 255 255 / 0.08), transparent 45%, rgb(0 0 0 / 0.12)),
+    linear-gradient(90deg, var(--color-brand-light), var(--color-brand) 55%, var(--color-brand-deep));
+  box-shadow:
+    inset 0 1px 0 rgb(255 255 255 / 0.5),
+    inset 0 0 0 1px rgb(255 255 255 / 0.14),
+    inset 0 -1px 0 rgb(0 0 0 / 0.2),
+    inset 0 -10px 16px -10px rgb(93 209 254 / 0.65),
+    0 1px 2px rgb(0 0 0 / 0.4),
+    0 10px 28px -12px rgb(64 129 249 / 0.75);
+  text-shadow: 0 1px 1px rgb(0 0 0 / 0.18);
+  transition: transform 160ms var(--ease-out), box-shadow 200ms var(--ease-out), filter 200ms var(--ease-out);
+}
+@media (hover: hover) {
+  .btn-glass:hover {
+    --sheen: 0.34;
+    filter: brightness(1.06) saturate(1.08);
+  }
+}
+
+/* Gradient text (for word-by-word reveals, put it on the line: each word span gets it). */
+.text-brand-gradient,
+.text-brand-gradient > span {
+  background-image: linear-gradient(90deg, var(--color-brand-light), var(--color-brand) 60%, var(--color-brand-deep));
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+}
+
+/* Cards: charcoal on the void, a hairline edge, a faint top light (like the moodboard). */
+/* Liquid glass: a lit top edge, a soft inner rim, frosted fill that's brighter at the
+   top (light falling on a lens), and a faint bottom refraction line. */
+.glass-thumb {
+  background:
+    radial-gradient(120% 90% at 50% 0%, rgb(255 255 255 / 0.16), transparent 60%),
+    linear-gradient(180deg, rgb(255 255 255 / 0.13), rgb(255 255 255 / 0.05));
+  box-shadow:
+    inset 0 1px 0 rgb(255 255 255 / 0.32),
+    inset 0 -1px 0 rgb(255 255 255 / 0.08),
+    inset 0 0 0 1px rgb(255 255 255 / 0.07),
+    inset 0 -6px 10px -6px rgb(93 209 254 / 0.12),
+    0 6px 14px -6px rgb(0 0 0 / 0.7);
+  backdrop-filter: blur(10px) saturate(1.8);
+  -webkit-backdrop-filter: blur(10px) saturate(1.8);
+}
+
+.card {
+  background: radial-gradient(120% 80% at 20% 0%, rgb(255 255 255 / 0.025), transparent 60%), var(--color-surface);
+  border: 1px solid var(--color-line);
+  border-radius: var(--radius-card);
+}
+
+/* Numbers never shift width as they change. */
+.tnum {
+  font-variant-numeric: tabular-nums;
+}
+
+/* Display type: tight, like the reference. */
+.display {
+  letter-spacing: -0.045em;
+  line-height: 0.98;
+  font-weight: 500;
+}
+
+.eyebrow {
+  font-size: 0.6875rem;
+  font-weight: 600;
+  letter-spacing: 0.18em;
+  text-transform: uppercase;
+}
+
+/* Scroll-scrubbed pixel assembly (PixelObject): --p is the scroll progress on the <svg>;
+   each pixel's own progress is a window of it starting at --d, and its scatter offset shrinks
+   as the square of what's left (an ease-out), so pixels snap the last bit into place. */
+.pixel-scrub {
+  --t: clamp(0, calc((var(--p) - var(--d)) / 0.45), 1);
+  --left: calc(1 - var(--t));
+  transform: translate(calc(var(--dx) * var(--left) * var(--left) * 1px), calc(var(--dy) * var(--left) * var(--left) * 1px));
+  opacity: calc(var(--t) * 1.4);
+}
+
+/* Press feedback for anything pressable. */
+.pressable {
+  transition: transform 160ms var(--ease-out), background-color 160ms ease,
+    opacity 160ms ease, box-shadow 200ms var(--ease-out), filter 200ms var(--ease-out);
+}
+.pressable:active:not(:disabled) {
+  transform: scale(0.97);
+}
+
+/* ---------- One-shot entrances (landing only) ---------- */
+
+/* Word-by-word headline reveal: grey "ghost" word inks in, with a light blur. */
+.word-reveal > span {
+  display: inline-block;
+  animation: word-ink 0.7s var(--ease-out) both;
+  animation-delay: var(--delay, 0ms);
+}
+@keyframes word-ink {
+  from {
+    opacity: 0.18;
+    filter: blur(6px);
+    transform: translateY(0.12em);
+  }
+}
+
+.rise {
+  animation: rise 0.6s var(--ease-out) both;
+  animation-delay: var(--delay, 0ms);
+}
+@keyframes rise {
+  from {
+    opacity: 0;
+    transform: translateY(10px);
+  }
+}
+
+/* Live-trades band: constant motion, so linear. */
+.marquee-track {
+  animation: marquee var(--marquee-duration, 40s) linear infinite;
+}
+@keyframes marquee {
+  to {
+    transform: translateX(-50%);
+  }
+}
+@media (hover: hover) and (pointer: fine) {
+  .marquee:hover .marquee-track {
+    animation-play-state: paused;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .word-reveal > span,
+  .rise {
+    animation-name: fade;
+    animation-delay: 0ms;
+  }
+  .marquee-track {
+    animation: none;
+  }
+  @keyframes fade {
+    from {
+      opacity: 0;
+    }
+  }
+}
+
+/* Quote values settling after a drag release or preset: a soft blur crossfade,
+   not a ticker (this changes often). Never used for keyboard or typed input. */
+.quote-swap {
+  animation: quote-swap 220ms var(--ease-out);
+}
+@keyframes quote-swap {
+  from {
+    opacity: 0.45;
+    filter: blur(3px);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .quote-swap {
+    animation: none;
+  }
+}
+
+/* Settlement reveal: the closing-price line draws in once (rare, earned moment). */
+.line-draw {
+  stroke-dasharray: 1;
+  stroke-dashoffset: 1;
+  animation: line-draw 700ms var(--ease-in-out) forwards;
+}
+@keyframes line-draw {
+  to {
+    stroke-dashoffset: 0;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .line-draw {
+    animation: none;
+    stroke-dashoffset: 0;
+  }
+}
+
+/* Onboarding steps: each card settles in (occasional, so a short ease-out). */
+.step-in {
+  animation: step-in 280ms var(--ease-out) both;
+}
+@keyframes step-in {
+  from {
+    opacity: 0;
+    transform: translateY(8px) scale(0.99);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .step-in {
+    animation-name: fade;
+  }
 }

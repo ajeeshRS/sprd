@@ -146,10 +146,16 @@ async function settleOne(market: PublicKey, feed: string, expiry: number, now: n
   return null;
 }
 
+/**
+ * Settle every expired market, not just the keeper's: settle is permissionless, so the
+ * keeper doubles as a public settler for markets anyone opened. It only withdraws backing
+ * from its own markets (withdraw_backing pays the creator).
+ */
 async function settleExpired(now: number) {
-  const mine = await program.account.market.all([{ memcmp: { offset: 8, bytes: payer.publicKey.toBase58() } }]);
+  const all = await program.account.market.all();
+  const me = payer.publicKey.toBase58();
   const hex = (bytes: number[]) => "0x" + Buffer.from(bytes).toString("hex");
-  for (const { publicKey: market, account: m } of mine) {
+  for (const { publicKey: market, account: m } of all) {
     const expiry = m.expiryTs.toNumber();
     const open = "open" in (m.status as object);
     const key = market.toBase58();
@@ -165,6 +171,7 @@ async function settleExpired(now: number) {
         continue;
       }
     }
+    if (m.creator.toBase58() !== me) continue;
     if (!open || now >= expiry) {
       const fresh = await program.account.market.fetch(market);
       if ("settled" in (fresh.status as object) && !fresh.creatorWithdrawn) {

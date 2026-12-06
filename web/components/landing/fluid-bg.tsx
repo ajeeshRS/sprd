@@ -103,6 +103,7 @@ void main() {
   float body = smoothstep(surface + 0.03, surface - 0.03, uv.y);
   float depth = clamp((surface - uv.y) / max(surface, 0.05), 0.0, 1.0); // 0 at the surface, 1 at the floor
   float rim = exp(-pow((uv.y - surface) / 0.018, 2.0)); // the lit edge of the surface
+  float crest = exp(-pow((uv.y - surface) / 0.006, 2.0)); // a thin highlight right on the edge
 
   // Wisps: blue curls rising off the surface, fading with height.
   float wisp = smoothstep(0.48, 0.7, f) * smoothstep(surface + 0.34, surface, uv.y);
@@ -117,6 +118,7 @@ void main() {
   vec3 col = mix(bg, blue * 0.8, wisp * 0.75);
   col = mix(col, liquid, body);
   col += vec3(0.55, 0.9, 1.0) * rim * 0.3 * body;
+  col += vec3(0.78, 0.95, 1.0) * crest * 0.42;
   col += vec3(0.85, 0.97, 1.0) * glow;
   gl_FragColor = vec4(col, 1.0);
 }`;

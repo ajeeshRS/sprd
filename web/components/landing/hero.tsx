@@ -6,14 +6,16 @@ import Link from "next/link";
 import { useRef, type CSSProperties } from "react";
 import { CATEGORY } from "@/lib/brand";
 import { FluidBg } from "./fluid-bg";
-import { HeliusLogo, PythLogo, SolanaLogo } from "./partner-logos";
+import { HeliusLogo, PhoenixLogo, PythLogo, SolanaLogo } from "./partner-logos";
 
 const rise = (ms: number) => ({ "--delay": `${ms}ms` }) as CSSProperties;
 
 // What the product actually runs on (we use these; none of them sponsors us, hence "Built with").
+// Phoenix: the hedge page reads Phoenix perp positions from its public API.
 const BUILT_WITH = [
   { name: "Solana", href: "https://solana.com", Logo: SolanaLogo, h: "h-[1.05rem]" },
   { name: "Pyth Network", href: "https://pyth.network", Logo: PythLogo, h: "h-[1.4rem]" },
+  { name: "Phoenix", href: "https://phoenix.trade", Logo: PhoenixLogo, h: "h-[1.15rem]" },
   { name: "Helius", href: "https://www.helius.dev", Logo: HeliusLogo, h: "h-[1.6rem]" },
 ];
 
@@ -22,7 +24,8 @@ const BUILT_WITH = [
  * (a bell-curve body of ink with a price droplet landing on it); what it's built with sits on
  * the deep blue at the bottom.
  * One screen tall, with type and spacing that also scale with screen height; it grows (never
- * clips) if a very short screen needs more room.
+ * clips) if a very short screen needs more room. It tucks up under the transparent header, so
+ * the light and the liquid run to the top of the screen; padding keeps the content in place.
  * One-shot entrance: headline, line, actions, then the built-with row rise in a short stagger.
  * Scroll-linked exit: as the hero leaves, the words drift up and fade a little faster than
  * the page, and the liquid sinks slower behind them (parallax), so the page peels away from
@@ -37,24 +40,31 @@ export function Hero() {
   const bgY = useTransform(p, [0, 1], [0, reduce ? 0 : 220]);
   const bgO = useTransform(p, [0, 1], [1, reduce ? 1 : 0.35]);
   return (
-    <section ref={ref} className="relative isolate flex min-h-[calc(100svh-3.5rem-1px)] flex-col overflow-hidden">
+    <section ref={ref} className="relative isolate -mt-[calc(3.5rem+1px)] flex min-h-svh flex-col overflow-hidden pt-[calc(3.5rem+1px)]">
       {/* The liquid fades into the page at the hero's foot (a mask on a layer that doesn't move,
           so the fade stays put while the liquid sinks behind it): no hard edge into the next section. */}
       <div className="pointer-events-none absolute inset-0 -z-10 [mask-image:linear-gradient(to_bottom,black_78%,transparent)]">
         <motion.div className="absolute inset-0" style={{ y: bgY, opacity: bgO }}>
           {/* A light blur gives the soft, out-of-focus look; the slight scale hides the blurred edges. */}
-          <FluidBg className="h-full w-full scale-105 blur-[0.2rem]" />
+          <FluidBg className="h-full w-full scale-105 blur-[0.12rem]" />
         </motion.div>
       </div>
 
+      {/* A soft light from above: a wide, faint cone of brand blue onto the headline, so the
+          top half is lit like the liquid below instead of flat black. Static, one gradient. */}
+      <div aria-hidden className="pointer-events-none absolute inset-x-0 top-0 -z-10 h-[75%] bg-[radial-gradient(55%_60%_at_50%_-8%,rgb(64_129_249/0.16),rgb(64_129_249/0.05)_45%,transparent_75%)]" />
+      <div aria-hidden className="pointer-events-none absolute inset-x-0 top-0 -z-10 h-[45%] bg-[radial-gradient(22%_50%_at_50%_-10%,rgb(93_209_254/0.12),transparent_80%)]" />
+      {/* Film grain: a barely visible noise over the whole hero, so black reads as rich black. */}
+      <div aria-hidden className="hero-grain pointer-events-none absolute inset-0 -z-10" />
+
       <motion.div
         style={{ y: contentY, opacity: contentO }}
-        className="mx-auto flex w-full max-w-[77.5rem] flex-1 flex-col items-center px-5 pt-[clamp(2.5rem,9vh,7rem)] text-center sm:px-8"
+        className="mx-auto flex w-full max-w-[77.5rem] flex-1 flex-col items-center px-5 pt-[clamp(3.5rem,14vh,9.5rem)] text-center sm:px-8"
       >
         <h1 className="rise max-w-[15ch] text-[clamp(2.75rem,min(7.4vw,11vh),6.5rem)] leading-[0.98] font-medium tracking-[-0.05em] text-balance" style={rise(0)}>
           {CATEGORY}
         </h1>
-        <p className="rise mt-[clamp(1rem,2.8vh,1.75rem)] max-w-[44ch] text-[0.9375rem] leading-relaxed text-muted sm:text-base" style={rise(80)}>
+        <p className="rise mt-[clamp(1rem,2.8vh,1.75rem)] max-w-[50ch] text-[0.9375rem] leading-relaxed text-pretty text-muted sm:text-base" style={rise(80)}>
           Trade which way a price goes and how much it moves, on one curve. Your max loss is set before you sign, and you&apos;re paid by how close it lands.
         </p>
         {/* Over the colourful liquid: a solid white primary and a frosted-glass secondary. */}

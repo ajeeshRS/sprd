@@ -557,7 +557,7 @@ function Loaded({ market }: { market: Market }) {
                   href="/hedge"
                   className="mt-2 inline-flex items-center gap-1 text-[0.8125rem] font-medium text-ink-2 transition-colors duration-150 [@media(hover:hover)]:hover:text-ink"
                 >
-                  Hold a {market.symbol} perp? Hedge it with this market
+                  Have a perp on {market.symbol}? Hedge it with this market
                   <ArrowUpRight className="h-3.5 w-3.5" aria-hidden />
                 </Link>
               )}

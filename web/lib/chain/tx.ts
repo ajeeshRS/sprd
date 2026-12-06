@@ -35,6 +35,45 @@ export async function buildTrade(connection: Connection, owner: PublicKey, marke
   );
 }
 
+/**
+ * Open and back a market: `backing` USDC goes into the pool and is the most the creator
+ * can lose. The curve scale k is set so the width floor sits at 22% of the starting
+ * width (the keeper's rule), which gives traders room to make Calm trades.
+ */
+export async function buildCreateMarket(
+  connection: Connection,
+  owner: PublicKey,
+  p: { marketId: BN; feedId: string; start: Gaussian; backing: number; expiry: number },
+): Promise<Transaction> {
+  const program = programFor(connection);
+  const ata = getAssociatedTokenAddressSync(USDC_MINT, owner);
+  const k = p.backing * Math.sqrt(0.22 * p.start.sigma * Math.sqrt(Math.PI));
+  const ix = await program.methods
+    .createMarket({
+      marketId: p.marketId,
+      k: toFp(k),
+      b: toFp(p.backing),
+      mu: toFp(p.start.mu),
+      sigma: toFp(p.start.sigma),
+      expiryTs: new BN(p.expiry),
+      pythFeedId: (p.feedId.replace(/^0x/, "").match(/../g) ?? []).map((h) => parseInt(h, 16)),
+    })
+    .accounts({ creator: owner, collateralMint: USDC_MINT, creatorToken: ata, tokenProgram: TOKEN_PROGRAM_ID })
+    .instruction();
+  return new Transaction().add(ix);
+}
+
+/** After settlement, pay the creator their share of the pool. */
+export async function buildWithdrawBacking(connection: Connection, owner: PublicKey, market: Market): Promise<Transaction> {
+  const program = programFor(connection);
+  const ata = getAssociatedTokenAddressSync(USDC_MINT, owner);
+  const ix = await program.methods
+    .withdrawBacking()
+    .accounts({ creator: owner, market: new PublicKey(market.id), creatorToken: ata, tokenProgram: TOKEN_PROGRAM_ID } as never)
+    .instruction();
+  return new Transaction().add(ix);
+}
+
 /** Claim one or more settled positions in one transaction. */
 export async function buildClaims(connection: Connection, owner: PublicKey, positions: Position[]): Promise<Transaction> {
   const program = programFor(connection);

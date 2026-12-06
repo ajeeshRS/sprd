@@ -24,6 +24,8 @@ export type Market = {
   /** Settlement price, once settled. */
   outcome: number | null;
   creator: string;
+  /** The creator has taken their backing back (after settlement). */
+  creatorWithdrawn: boolean;
   vault: string;
   /** "15-min", "Hourly" for keeper rounds; "Custom" otherwise. */
   round: string;
@@ -56,6 +58,7 @@ type RawMarket = {
   tradeCount: { toNumber(): number };
   status: object;
   outcome: unknown;
+  creatorWithdrawn: boolean;
 };
 
 type RawPosition = {
@@ -98,6 +101,7 @@ export function decodeMarket(address: string, m: RawMarket): Market | null {
     status: settled ? "settled" : "open",
     outcome: settled ? fp(m.outcome) : null,
     creator: m.creator.toBase58(),
+    creatorWithdrawn: m.creatorWithdrawn,
     vault: m.vault.toBase58(),
     round: roundLabel(m.marketId.toString(), expiry),
   };

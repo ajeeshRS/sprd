@@ -212,6 +212,12 @@ impl Env {
     /// Plant a Pyth PriceUpdateV2 account, as the Pyth Receiver would after verifying
     /// a Wormhole message. `partial = Some(n)` marks it partially verified with n signatures.
     fn post_price(&mut self, feed: [u8; 32], price: i64, expo: i32, publish: i64, prev: i64, partial: Option<u8>, owner: Pubkey) -> Pubkey {
+        self.post_price_at(Pubkey::new_unique(), feed, price, expo, publish, prev, partial, owner)
+    }
+
+    /// Same, at a chosen address (e.g. Pyth's canonical push-feed account).
+    #[allow(clippy::too_many_arguments)]
+    fn post_price_at(&mut self, key: Pubkey, feed: [u8; 32], price: i64, expo: i32, publish: i64, prev: i64, partial: Option<u8>, owner: Pubkey) -> Pubkey {
         let mut d = vec![34, 241, 35, 99, 157, 126, 244, 205]; // sha256("account:PriceUpdateV2")[..8]
         d.extend_from_slice(&[9; 32]); // write_authority
         match partial {
@@ -227,7 +233,6 @@ impl Env {
         d.extend_from_slice(&price.to_le_bytes()); // ema_price
         d.extend_from_slice(&1_000u64.to_le_bytes()); // ema_conf
         d.extend_from_slice(&1u64.to_le_bytes()); // posted_slot
-        let key = Pubkey::new_unique();
         let acc = solana_account::Account { lamports: 10_000_000, data: d, owner: addr(owner), executable: false, rent_epoch: 0 };
         self.svm.set_account(addr(key), acc).unwrap();
         key
@@ -460,6 +465,48 @@ fn fallback_settlement_after_grace() {
     assert!(env.settle(m2, late).is_err());
 }
 
+/// Keyless settlement from Pyth's own push-feed account (no Hermes API key).
+#[test]
+fn push_feed_settlement() {
+    let mut env = setup();
+    let canonical = range_market::pyth::push_feed_address(&FEED);
+    let rx = PYTH_RECEIVER_ID;
+
+    // A push published 30s after expiry settles at once. It does not bracket the
+    // expiry (prev_publish_time is after it), so only the push rule can accept it.
+    let (_, m, _) = env.create_market(20).expect("create_market");
+    let t = env.account::<Market>(m).expiry_ts;
+    env.post_price_at(canonical, FEED, 14_235_000_000, -8, t + 30, t + 29, None, rx);
+    env.set_clock(t + 35);
+    env.settle(m, canonical).expect("push settle");
+    let s = env.account::<Market>(m);
+    assert_eq!(s.status, MarketStatus::Settled);
+    assert_eq!(s.outcome, Fp::from_decimal(14_235_000_000, -8).0);
+
+    let (_, m2, _) = env.create_market(21).expect("create_market");
+    let t2 = env.account::<Market>(m2).expiry_ts;
+    env.set_clock(t2 + 1);
+    // A push from before expiry is rejected.
+    env.post_price_at(canonical, FEED, 14_235_000_000, -8, t2 - 5, t2 - 6, None, rx);
+    let e = env.settle(m2, canonical).unwrap_err();
+    assert!(has_error(&e, "PriceNotAtExpiry"), "{:?}", e.meta.logs);
+    // The same in-window timing from any other account is rejected: only Pyth's
+    // canonical feed account can use the push rule.
+    env.set_clock(t2 + 35);
+    let lookalike = env.post_price(FEED, 14_235_000_000, -8, t2 + 30, t2 + 29, None, rx);
+    let e = env.settle(m2, lookalike).unwrap_err();
+    assert!(has_error(&e, "PriceNotAtExpiry"), "{:?}", e.meta.logs);
+    // A push past the window waits for the rescue delay, then settles.
+    let late = t2 + range_market::PUSH_WINDOW_SECS + 1;
+    env.post_price_at(canonical, FEED, 15_000_000_000, -8, late, late - 1, None, rx);
+    env.set_clock(late + 1);
+    let e = env.settle(m2, canonical).unwrap_err();
+    assert!(has_error(&e, "PriceNotAtExpiry"), "{:?}", e.meta.logs);
+    env.set_clock(t2 + range_market::RESCUE_AFTER_SECS);
+    env.settle(m2, canonical).expect("rescue settle");
+    assert_eq!(env.account::<Market>(m2).outcome, Fp::from_decimal(15_000_000_000, -8).0);
+}
+
 /// The vault pays every trader and the creator at many settlement prices,
 /// from deep in the tails to dead centre.
 #[test]
@@ -529,10 +576,21 @@ fn cu_report() {
         let settle = env.settle_at(m, 146.0).map(|x| program_cu(&x, range_market::ID)).map_err(|e| failure_reason(&e));
         let claim = env.claim(&alice, &alice_ata, m, v, pos).map(|x| program_cu(&x, range_market::ID)).map_err(|e| failure_reason(&e));
         let withdraw = env.withdraw_backing(m, v).map(|x| program_cu(&x, range_market::ID)).map_err(|e| failure_reason(&e));
-        rows.push(("settle (Pyth price account read)".to_string(), settle));
+        rows.push(("settle (exact Hermes update)".to_string(), settle));
         rows.push(("claim".to_string(), claim));
         rows.push(("withdraw_backing".to_string(), withdraw));
         env.set_clock(now); // later markets expire relative to the original clock
+    }
+    {
+        let (_, m, _) = env.create_market(201).expect("create_market");
+        let t = env.account::<Market>(m).expiry_ts;
+        let now = env.now();
+        let canonical = range_market::pyth::push_feed_address(&FEED);
+        env.post_price_at(canonical, FEED, 14_600_000_000, -8, t + 30, t + 29, None, PYTH_RECEIVER_ID);
+        env.set_clock(t + 31);
+        let settle = env.settle(m, canonical).map(|x| program_cu(&x, range_market::ID)).map_err(|e| failure_reason(&e));
+        rows.push(("settle (keyless push feed)".to_string(), settle));
+        env.set_clock(now);
     }
 
     out += "## Instructions\n\n| instruction | CU |\n|---|---:|\n";

@@ -25,3 +25,7 @@ __pycache__/
 !.env.example
 
 # web/ has its own .gitignore for Next.js
+
+# Local-only design references
+do-not-commit/
+keeper/node_modules/

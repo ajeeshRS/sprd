@@ -1,4 +1,7 @@
-# Pick Any Range: a distribution market on Solana
+# sprd. (Spread): distribution markets on Solana
+
+Spread turns every price into one
+live forecast curve: a distribution market, settled by Pyth.
 
 Drag two handles to pick any price range. One Gaussian curve and one pool price
 every possible range: no fixed brackets, no fragmented liquidity.
@@ -32,10 +35,17 @@ between `reference/` and `onchain/` is the generated vectors file
 
 1. `create_market`: anyone funds a pool with `b` tokens and sets the starting curve and expiry.
 2. `trade`: move the curve to (mu, sigma), post collateral = guaranteed max loss.
-3. `settle` (permissionless, after expiry): post the Pyth price update for the expiry
-   time and settle in the same transaction. Only the unique update with
-   `prev_publish_time < expiry <= publish_time` is accepted, so the settler cannot
-   pick a favourable price (fallback: any update within 60s of expiry, after 10 min).
+3. `settle` (permissionless, after expiry), with either price source:
+   - **Keyless (default):** Pyth's own push-feed account for the market's feed,
+     which Pyth refreshes on-chain (~every 30s for SOL, ~65s for BTC on devnet).
+     Settles on a price published within 90s after expiry; the account must be the
+     canonical one derived from the feed id, so nobody can substitute an update.
+     If nobody settles in that window, its price (still after expiry) is accepted
+     after 1 hour, so funds never lock.
+   - **Exact (needs a Hermes API key):** post the Pyth update for the expiry second
+     and settle in the same transaction. Only the unique update with
+     `prev_publish_time < expiry <= publish_time` is accepted, so the settler cannot
+     pick a price (fallback: any update within 60s of expiry, after 10 min).
 4. `claim`: each trader receives collateral + g(x*) - f(x*); the position closes and
    its rent returns to the trader. Several claims can share one transaction.
 5. `withdraw_backing`: the creator receives backing + f_first(x*) - f_last(x*).
@@ -76,7 +86,7 @@ Measured in LiteSVM on the real SBF build (`make -C onchain cu`, full table in
 |---|---:|
 | create_market | ~24k |
 | trade (named shapes + 40 random) | median ~106k, worst ~157k |
-| settle (reads the Pyth price account) | ~5k |
+| settle (keyless push feed / exact update) | ~6k / ~5k |
 | claim | ~21k |
 | withdraw_backing | ~22k |
 

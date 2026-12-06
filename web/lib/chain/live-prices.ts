@@ -64,7 +64,7 @@ function subscribe(l: () => void) {
 
 /** Latest Hermes price for `feed` (null until the first poll), and whether the route works. */
 export function useLivePrice(feed: string): { price: OraclePrice | null; available: boolean | null } {
-  useEffect(() => want(feed), [feed]);
+  useEffect(() => (feed ? want(feed) : undefined), [feed]); // "" = no market yet
   useSyncExternalStore(subscribe, () => version, () => 0);
   return { price: prices.get(feed.toLowerCase()) ?? null, available };
 }

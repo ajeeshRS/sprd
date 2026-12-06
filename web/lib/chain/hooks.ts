@@ -123,7 +123,7 @@ function usePushPrice(feedId: string, enabled: boolean): OraclePrice | null {
  */
 export function useOraclePrice(feedId: string): OraclePrice | null {
   const live = useLivePrice(feedId);
-  const push = usePushPrice(feedId, live.available === false);
+  const push = usePushPrice(feedId, live.available === false && feedId !== "");
   return live.available && live.price ? live.price : push;
 }
 

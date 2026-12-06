@@ -6,12 +6,12 @@ import { join } from "node:path";
 import { USDC_DECIMALS, USDC_MINT } from "@/lib/chain/config";
 
 /**
- * Devnet faucet: 1,000 test USDC (+0.05 SOL for fees when low) to a wallet.
+ * Devnet faucet: 5,000 test USDC (+0.05 SOL for fees when low) to a wallet.
  * Signs with the test-USDC mint authority, which never leaves the server:
  * FAUCET_KEYPAIR (JSON byte array) in deployments, or the local Solana CLI
  * keypair in development.
  */
-const USDC_AMOUNT = 1_000;
+const USDC_AMOUNT = 5_000;
 const SOL_TOPUP = 0.05;
 const COOLDOWN_MS = 10 * 60 * 1000;
 const lastDrip = new Map<string, number>();

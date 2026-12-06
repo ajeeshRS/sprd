@@ -191,7 +191,7 @@ export function Onboarding() {
         )}
 
         {step === 1 && (
-          <StepCard step={1} title="Get test USDC" lead="Every market is collateralised in USDC. Grab 1,000 test USDC and a little SOL for fees, free.">
+          <StepCard step={1} title="Get test USDC" lead="Every market is collateralised in USDC. Grab 5,000 test USDC and a little SOL for fees, free.">
             <div className="flex items-center justify-between rounded-xl bg-field px-4 py-3 ring-1 ring-inset ring-line">
               <span className="text-[0.875rem] text-muted">Your balance</span>
               <span className="tnum text-[0.9375rem] font-medium">{balance === null ? "…" : `${balance.toLocaleString("en-US", { maximumFractionDigits: 2 })} USDC`}</span>
@@ -205,7 +205,7 @@ export function Onboarding() {
               ) : (
                 <Button block size="lg" onClick={fund} disabled={funding || !publicKey}>
                   <Droplets className="h-4 w-4" aria-hidden />
-                  {funding ? "Sending…" : "Get 1,000 test USDC"}
+                  {funding ? "Sending…" : "Get 5,000 test USDC"}
                 </Button>
               )}
             </div>

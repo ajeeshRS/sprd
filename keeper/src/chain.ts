@@ -32,8 +32,11 @@ const SQRT_PI = Math.sqrt(Math.PI);
  * Curve scale for a market whose starting width is `sigma` (price units):
  * the payout peak lands near `peakUsd` and the width floor at `floorFrac` of sigma,
  * so every market pays on the same dollar scale whatever the asset's price.
+ * In a distribution market a trade picks a shape, not a size: what one trade can pay
+ * scales with k. 400 makes each pool ~$850 deep, so a hedge can cover a real perp
+ * position (a one-tap trade costs ~$120 and pays up to ~$240). Test USDC on devnet.
  */
-export function scaleFor(sigma: number, peakUsd = 25, floorFrac = 0.22): { k: number; b: number } {
+export function scaleFor(sigma: number, peakUsd = 400, floorFrac = 0.22): { k: number; b: number } {
   const k = peakUsd * Math.sqrt(sigma * SQRT_PI);
   const b = k / Math.sqrt(floorFrac * sigma * SQRT_PI);
   return { k, b };

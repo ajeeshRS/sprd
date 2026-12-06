@@ -309,7 +309,7 @@ export function RangeChart({
 
       <div
         ref={wrapRef}
-        className="relative h-60 w-full touch-none card lg:h-[clamp(14rem,calc(100svh-19rem),22rem)]"
+        className="relative h-60 w-full touch-none card lg:h-[clamp(12rem,calc(100svh-25rem),22rem)]"
         onPointerMove={(e) => {
           onPointerMove(e);
           onHover(e);

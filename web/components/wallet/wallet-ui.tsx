@@ -5,7 +5,8 @@ import { Menu } from "@base-ui/react/menu";
 import { WalletReadyState } from "@solana/wallet-adapter-base";
 import { useWallet } from "@solana/wallet-adapter-react";
 import { ArrowUpRight, ChevronDown, Copy, Droplets, LogOut } from "lucide-react";
-import { useState } from "react";
+import { motion, useReducedMotion } from "motion/react";
+import { useState, type ReactNode } from "react";
 import { toast } from "sonner";
 import { create } from "zustand";
 import { Button } from "@/components/ui/button";
@@ -78,6 +79,9 @@ export function WalletButton() {
   const setOpen = useConnectDialog((s) => s.setOpen);
   const { balance, reload } = useUsdcBalance();
   const [funding, setFunding] = useState(false);
+  const reduce = useReducedMotion();
+  const [hl, setHl] = useState({ top: 0, height: 0, on: false, snap: true });
+  const moveTo = (el: HTMLElement) => setHl((h) => ({ top: el.offsetTop, height: el.offsetHeight, on: true, snap: !h.on }));
 
   if (!publicKey) {
     return (
@@ -99,6 +103,19 @@ export function WalletButton() {
       setFunding(false);
     }
   };
+  const items: { label: string; hint: string; icon: ReactNode; onClick: () => void; disabled?: boolean; danger?: boolean }[] = [
+    { label: "Get test USDC + SOL", hint: "Devnet only: USDC to trade, SOL for fees", icon: <Droplets className="h-4 w-4" aria-hidden />, onClick: fund, disabled: funding },
+    {
+      label: "Copy address",
+      hint: shortAddr(addr),
+      icon: <Copy className="h-4 w-4" aria-hidden />,
+      onClick: () => {
+        navigator.clipboard.writeText(addr);
+        toast("Address copied");
+      },
+    },
+    { label: "Disconnect", hint: "Your positions stay on-chain", icon: <LogOut className="h-4 w-4" aria-hidden />, onClick: () => disconnect(), danger: true },
+  ];
   return (
     <div className="flex shrink-0 items-center gap-2">
       {/* The moodboard's white "Deposit" pill: on devnet, deposits are the faucet. */}
@@ -122,27 +139,42 @@ export function WalletButton() {
         </Menu.Trigger>
         <Menu.Portal>
           <Menu.Positioner sideOffset={8} align="end" className="z-50">
-            <Menu.Popup className="min-w-52 origin-[var(--transform-origin)] rounded-2xl border border-line bg-surface p-1.5 text-sm shadow-[0_16px_40px_-12px_rgb(0_0_0/0.25)] ring-1 ring-line transition-[opacity,scale] duration-150 ease-[var(--ease-out)] data-[ending-style]:scale-[0.97] data-[ending-style]:opacity-0 data-[starting-style]:scale-[0.97] data-[starting-style]:opacity-0">
-              <Menu.Item onClick={fund} disabled={funding} className="flex cursor-default items-center gap-2 rounded-xl px-3 py-2 outline-none select-none data-[highlighted]:bg-raised data-[disabled]:opacity-40">
-                <Droplets className="h-4 w-4 text-muted" aria-hidden />
-                Get test USDC + SOL
-              </Menu.Item>
-              <Menu.Item
-                onClick={() => {
-                  navigator.clipboard.writeText(addr);
-                  toast("Address copied");
-                }}
-                className="flex cursor-default items-center gap-2 rounded-xl px-3 py-2 outline-none select-none data-[highlighted]:bg-raised"
-              >
-                <Copy className="h-4 w-4 text-muted" aria-hidden />
-                Copy address
-                <span className="ml-auto pl-3 text-xs text-muted">{shortAddr(addr)}</span>
-              </Menu.Item>
-              <Menu.Separator className="mx-2 my-1 h-px bg-line" />
-              <Menu.Item onClick={() => disconnect()} className="flex cursor-default items-center gap-2 rounded-xl px-3 py-2 text-loss outline-none select-none data-[highlighted]:bg-raised">
-                <LogOut className="h-4 w-4" aria-hidden />
-                Disconnect
-              </Menu.Item>
+            <Menu.Popup
+              onPointerLeave={() => setHl((h) => ({ ...h, on: false }))}
+              className="relative w-72 origin-[var(--transform-origin)] rounded-2xl border border-line bg-surface p-1.5 shadow-[0_24px_48px_-16px_rgb(0_0_0/0.6)] transition-[opacity,scale] duration-150 ease-[var(--ease-out)] data-[ending-style]:scale-[0.97] data-[ending-style]:opacity-0 data-[starting-style]:scale-[0.97] data-[starting-style]:opacity-0"
+            >
+              {/* Same as the nav menus: one highlight glides between items. */}
+              <motion.span
+                aria-hidden
+                className="pointer-events-none absolute inset-x-1.5 top-0 rounded-xl bg-raised"
+                initial={false}
+                animate={{ y: hl.top, height: hl.height, opacity: hl.on ? 1 : 0 }}
+                transition={
+                  hl.snap || reduce
+                    ? { duration: 0, opacity: { duration: reduce ? 0 : 0.12 } }
+                    : { type: "spring", visualDuration: 0.22, bounce: 0, opacity: { duration: 0.12 } }
+                }
+              />
+              {items.map((it) => (
+                <Menu.Item
+                  key={it.label}
+                  onClick={it.onClick}
+                  disabled={it.disabled}
+                  onPointerEnter={(e) => moveTo(e.currentTarget)}
+                  onFocus={(e) => moveTo(e.currentTarget)}
+                  className="relative flex cursor-default items-start gap-3 rounded-xl px-3 py-2.5 outline-none select-none data-[disabled]:opacity-40"
+                >
+                  <span
+                    className={`mt-0.5 grid h-7 w-7 shrink-0 place-items-center rounded-lg bg-white/[0.05] ring-1 ring-white/[0.06] ring-inset ${it.danger ? "text-loss" : "text-ink-2"}`}
+                  >
+                    {it.icon}
+                  </span>
+                  <span className="flex min-w-0 flex-col">
+                    <span className={`text-[0.8125rem] font-medium ${it.danger ? "text-loss" : "text-ink"}`}>{it.label}</span>
+                    <span className="text-xs text-muted">{it.hint}</span>
+                  </span>
+                </Menu.Item>
+              ))}
             </Menu.Popup>
           </Menu.Positioner>
         </Menu.Portal>

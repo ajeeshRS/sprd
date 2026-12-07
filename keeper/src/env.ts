@@ -14,8 +14,14 @@ export const DEPLOYMENT_FILE = join(here, "../../deployments/devnet.json");
 export const RPC_URL = process.env.RPC_URL ?? "https://api.devnet.solana.com";
 export const HERMES_URL = process.env.HERMES_URL ?? "https://hermes.pyth.network";
 
+/**
+ * The keeper wallet. Hosted (Railway), the secret key comes from KEYPAIR_JSON (the JSON
+ * byte array a Solana keypair file holds), set as a secret in the host, never in the repo.
+ * Locally it falls back to a keypair file: KEYPAIR, else the Solana CLI default.
+ */
 export function loadKeypair(path = process.env.KEYPAIR ?? join(homedir(), ".config/solana/id.json")): Keypair {
-  return Keypair.fromSecretKey(Uint8Array.from(JSON.parse(readFileSync(path, "utf8"))));
+  const raw = process.env.KEYPAIR_JSON ?? readFileSync(path, "utf8");
+  return Keypair.fromSecretKey(Uint8Array.from(JSON.parse(raw)));
 }
 
 export function connect() {

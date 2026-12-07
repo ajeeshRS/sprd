@@ -1,0 +1,12 @@
+# Railway uploads the repo root for the keeper service. Send only what the keeper image
+# needs: keeper/ and deployments/. Never local secrets.
+*
+!deployments/
+!deployments/**
+!keeper/
+!keeper/**
+keeper/node_modules/
+keeper/.env
+keeper/.env.*
+**/*-keypair.json
+**/id.json

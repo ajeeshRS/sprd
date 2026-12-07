@@ -46,6 +46,7 @@ import { MarketSkeleton } from "./market-skeleton";
 import { RangeChart } from "./range-chart";
 import { TradeTicket } from "./trade-ticket";
 import { SegmentedTabs } from "@/components/ui/segmented-tabs";
+import { ShareMarket } from "./share-market";
 
 function MoveIcon({ kind, className }: { kind: MoveKind; className?: string }) {
   const Icon = MOVE_ICONS[kind];
@@ -91,7 +92,7 @@ function useTrade(market: Market) {
  * A trade's shape against the crowd's, in the chart's own language: the crowd dashed,
  * your curve in the brand gradient, green where you'd profit (your curve above theirs).
  */
-function MiniCurve({
+export function MiniCurve({
   crowd,
   you,
   id,
@@ -486,7 +487,8 @@ function Loaded({ market }: { market: Market }) {
                 <div className="h-[1.875rem] w-32 rounded-lg bg-sunken" />
               )}
             </div>
-            <div className="pb-0.5">
+            <div className="flex items-center gap-2 pb-0.5">
+              <ShareMarket market={market} />
               <Tag tone={settled ? "ink" : "brand"} tail="none">
                 {settled ? (
                   <span className="tnum">

@@ -1,4 +1,19 @@
-# sprd. (Spread): distribution markets on Solana
+<div align="center">
+
+<img src="docs/hero.png" alt="sprd. · Distribution markets on Solana" width="100%" />
+
+# sprd. (Spread)
+
+**Distribution markets on Solana**
+
+[![ci](https://github.com/ajeeshRS/sprd/actions/workflows/ci.yml/badge.svg)](https://github.com/ajeeshRS/sprd/actions/workflows/ci.yml)
+[![License: MIT](https://img.shields.io/badge/license-MIT-774cff.svg)](LICENSE)
+![Solana devnet](https://img.shields.io/badge/Solana-devnet-774cff.svg)
+![Anchor 1.2.2](https://img.shields.io/badge/Anchor-1.2.2-774cff.svg)
+
+[Live app](https://sprd-flax.vercel.app) · [Devnet proof](#proven-on-devnet) · [Architecture](#architecture) · [Quick start](#quick-start)
+
+</div>
 
 **Trade which way a price goes and how much it moves, on one curve.** Every market
 is one question ("Where will SOL be at 5:45 PM?") and one live forecast curve: the
@@ -103,10 +118,59 @@ range, each dollar of backing goes further than in bracket markets.
 
 On devnet the keeper backs every market with test USDC (~$850 each).
 
+## Architecture
+
+```mermaid
+flowchart LR
+    U[Trader's wallet] -->|trade, claim| P
+    W[Web app<br/>Next.js] -->|reads markets, builds txs| P
+    W -->|live prices| H[Pyth Hermes]
+    W -->|read-only positions| PX[Phoenix API]
+    K[Keeper<br/>Railway worker] -->|create_market, settle, withdraw_backing| P
+    K -->|price at the close| PY[Pyth price feeds]
+    P[range_market program<br/>Anchor, Solana devnet] -->|settle reads| PY
+    B[Blink clients<br/>X, wallets] -->|/api/actions| W
+```
+
+- **`onchain/`**: the `range_market` Anchor program and `dm-math`, the fixed-point (Q40) maths it
+  runs on, tested against a Python reference (`reference/`) with generated vectors, plus a LiteSVM
+  harness that measures compute per instruction.
+- **`keeper/`**: a long-running worker (deployed on Railway) that opens 15-minute and hourly
+  markets, settles every expired market from Pyth, and withdraws its own backing.
+- **`web/`**: the app. It reads market accounts directly and builds every transaction in the
+  browser; server routes only proxy prices (keeping the Pyth key private), run the test-USDC
+  faucet, read Phoenix positions and serve Blinks.
+
+## Quick start
+
+Requirements: Node 24, Rust (stable), and for program builds Anchor CLI 1.2.2 and Solana CLI 3.x.
+
+From the repo root:
+
+```bash
+# Run the app against the deployed devnet program
+cp web/.env.example web/.env.local      # fill in, see comments
+npm --prefix web install
+npm --prefix web run dev                # http://localhost:3000
+
+# Run the keeper (opens and settles markets)
+cp keeper/.env.example keeper/.env      # fill in
+npm --prefix keeper install
+npm --prefix keeper run rounds
+
+# Test the maths
+python3 reference/dm_reference.py
+make -C onchain math
+```
+
+CI runs the maths tests, the web typecheck and lint, and the keeper typecheck on every push.
+
 ## Layout
 
 ```
 .
+├── .github/workflows/ci.yml  CI: maths tests, web typecheck + lint, keeper typecheck
+├── docs/                    README images
 ├── onchain/                 Rust: Anchor workspace
 │   ├── Anchor.toml          program IDs, cluster (devnet)
 │   ├── Cargo.toml           workspace root
@@ -205,3 +269,7 @@ upper bound on the trader's worst-case loss (overcharge typically < 0.01%):
 
 Every trade writes the market account, so one market takes ~75+ trades per block
 under the 12M CU per-account limit.
+
+## License
+
+[MIT](LICENSE)

@@ -147,7 +147,7 @@ export function LiveMarket() {
           <Stat label="Markets settled by Pyth" value={settled === null ? "…" : settled.toLocaleString("en-US")} />
           <Stat label="Open right now" value={open === null ? "…" : `${open.length} on ${assets} assets`} />
           <Stat label="Settles after the close" value="~1 minute" />
-          <Stat label="Max compute per trade" value="157k CU" />
+          <Stat label="Liquidations" value="None, ever" />
         </dl>
         <p className="mt-3 text-xs text-muted">
           Counts read live from the program on devnet.{" "}

@@ -1,6 +1,6 @@
 <div align="center">
 
-<img src="docs/hero.png" alt="sprd. · Distribution markets on Solana" width="100%" />
+<img src="docs/logo.svg" alt="sprd. logo" width="112" height="112" />
 
 # sprd. (Spread)
 

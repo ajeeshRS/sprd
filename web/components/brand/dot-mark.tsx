@@ -31,7 +31,7 @@ function makeSprite(color: string, cell: number, dpr: number): HTMLCanvasElement
   return s;
 }
 
-export function DotMark({ className }: { className?: string }) {
+export function DotMark({ className, align = "center" }: { className?: string; align?: "center" | "end" }) {
   const ref = useRef<HTMLCanvasElement>(null);
 
   useEffect(() => {
@@ -105,7 +105,8 @@ export function DotMark({ className }: { className?: string }) {
       ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
       // Whole-pixel cells keep the art crisp; the 16x16 grid is centred, the trail has room to drift.
       cell = Math.max(4, Math.floor(Math.min(rect.width / 19, rect.height / 15)));
-      ox = Math.round((rect.width - 16 * cell) / 2);
+      // Centred, or flush with the right edge (keeping half a cell for the glow).
+      ox = align === "end" ? Math.round(rect.width - 16 * cell - cell * 0.5) : Math.round((rect.width - 16 * cell) / 2);
       oy = Math.round((rect.height - 16 * cell) / 2);
       sprites = LOGO_BANDS.map((c) => makeSprite(c, cell, dpr));
       draw(performance.now());
@@ -129,7 +130,7 @@ export function DotMark({ className }: { className?: string }) {
       ro.disconnect();
       io.disconnect();
     };
-  }, []);
+  }, [align]);
 
   return <canvas ref={ref} className={className} aria-hidden />;
 }

@@ -17,7 +17,13 @@ const geistMono = Geist_Mono({
   subsets: ["latin"],
 });
 
+const SITE = process.env.NEXT_PUBLIC_SITE_URL ?? "https://sprd-flax.vercel.app";
+const DESCRIPTION = "Trade where a price will land, on one live curve. Your max loss is set before you sign, and Pyth settles it about a minute after the close.";
+
 export const metadata: Metadata = {
+  metadataBase: new URL(SITE),
+  openGraph: { type: "website", siteName: `${SHORT}.`, title: `${SHORT}. · ${CATEGORY}`, description: DESCRIPTION, url: "/" },
+  twitter: { card: "summary_large_image", title: `${SHORT}. · ${CATEGORY}`, description: DESCRIPTION },
   title: `${SHORT}. · ${CATEGORY}`,
   description: `${BRAND}: ${CATEGORY}. Every price is one live forecast curve: trade it in one click or set your own range, see your max loss before you sign, and Pyth settles it about a minute after close.`,
 };

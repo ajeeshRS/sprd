@@ -29,6 +29,7 @@ const MORE: MenuLink[] = [
 
 const LEARN: MenuLink[] = [
   { label: "How it works", hint: "One curve, one pool, every range", href: "/#how" },
+  { label: "Source on GitHub", hint: "Program, keeper and app, open source", href: "https://github.com/ajeeshRS/sprd" },
   { label: "Program on devnet", hint: "The Anchor program on Solana Explorer", href: `https://explorer.solana.com/address/${dep.programId}?cluster=devnet` },
   { label: "Distribution markets", hint: "The Paradigm paper behind it", href: "https://www.paradigm.xyz/2024/12/distribution-markets" },
   { label: "Pyth price feeds", hint: "Where every market settles", href: "https://www.pyth.network/price-feeds" },

@@ -18,16 +18,10 @@ const COLUMNS: { title: string; links: FooterLink[] }[] = [
     ],
   },
   {
-    title: "Markets",
-    links: [
-      { label: "15-min crypto", href: "/markets" },
-      { label: "Hourly crypto", href: "/markets" },
-      { label: "US stocks (TSLA, QQQ)", href: "/markets" },
-    ],
-  },
-  {
     title: "Proof",
     links: [
+      { label: "Source on GitHub", href: "https://github.com/ajeeshRS/sprd" },
+      { label: "Devnet transactions", href: "https://github.com/ajeeshRS/sprd#proven-on-devnet" },
       { label: "Program on devnet", href: `https://explorer.solana.com/address/${dep.programId}?cluster=devnet` },
       { label: "Distribution markets paper", href: "https://www.paradigm.xyz/2024/12/distribution-markets" },
     ],
@@ -83,7 +77,7 @@ export function SiteFooter() {
             </div>
             <p className="mt-6 text-sm text-muted">It&apos;s on devnet: grab free test USDC from the wallet menu.</p>
           </Reveal>
-          <DotMark className="h-[14rem] w-full sm:h-[17rem] lg:col-span-7 lg:h-[19rem]" />
+          <DotMark align="end" className="h-[14rem] w-full sm:h-[17rem] lg:col-span-7 lg:h-[19rem]" />
         </div>
 
         <div className="grid gap-12 border-t border-line py-10 md:grid-cols-12">
@@ -96,7 +90,7 @@ export function SiteFooter() {
               {BRAND} · {CATEGORY}
             </p>
           </div>
-          <nav aria-label="Footer" className="grid grid-cols-2 gap-x-6 gap-y-10 text-sm sm:grid-cols-4 md:col-span-8">
+          <nav aria-label="Footer" className="flex flex-wrap gap-x-16 gap-y-10 text-sm md:col-span-8 md:justify-end lg:gap-x-24">
             {COLUMNS.map((col) => (
               <div key={col.title}>
                 <p className="font-medium text-ink">{col.title}</p>

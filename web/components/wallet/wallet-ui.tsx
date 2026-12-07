@@ -100,24 +100,24 @@ export function WalletButton() {
     }
   };
   return (
-    <div className="flex items-center gap-2">
+    <div className="flex shrink-0 items-center gap-2">
       {/* The moodboard's white "Deposit" pill: on devnet, deposits are the faucet. */}
       <button
         onClick={fund}
         disabled={funding}
-        className="pressable hidden h-8 items-center gap-1.5 rounded-full bg-ink px-3.5 text-[0.8125rem] font-medium text-canvas disabled:opacity-50 sm:inline-flex [@media(hover:hover)]:hover:bg-ink-2"
+        className="pressable hidden h-8 shrink-0 items-center gap-1.5 rounded-full bg-ink px-3.5 text-[0.8125rem] font-medium whitespace-nowrap text-canvas disabled:opacity-50 lg:inline-flex [@media(hover:hover)]:hover:bg-ink-2"
       >
         <Droplets className="h-3.5 w-3.5" aria-hidden />
         Get test USDC
       </button>
       <Menu.Root>
-        <Menu.Trigger className="pressable inline-flex h-8 items-center gap-2 rounded-full bg-raised px-3 text-[0.8125rem] ring-1 ring-inset ring-line [@media(hover:hover)]:hover:bg-sunken">
+        <Menu.Trigger className="pressable inline-flex h-8 shrink-0 items-center gap-2 rounded-full bg-raised px-3 whitespace-nowrap text-[0.8125rem] ring-1 ring-inset ring-line [@media(hover:hover)]:hover:bg-sunken">
           {wallet && (
             // eslint-disable-next-line @next/next/no-img-element
             <img src={wallet.adapter.icon} alt="" className="h-4 w-4 rounded" />
           )}
           <span className="tnum">{balance === null ? "…" : `${balance.toLocaleString("en-US", { maximumFractionDigits: 2 })} USDC`}</span>
-          <span className="hidden text-muted sm:inline">{shortAddr(addr)}</span>
+          <span className="hidden text-muted xl:inline">{shortAddr(addr)}</span>
           <ChevronDown className="h-3.5 w-3.5 text-muted" aria-hidden />
         </Menu.Trigger>
         <Menu.Portal>
@@ -136,6 +136,7 @@ export function WalletButton() {
               >
                 <Copy className="h-4 w-4 text-muted" aria-hidden />
                 Copy address
+                <span className="ml-auto pl-3 text-xs text-muted">{shortAddr(addr)}</span>
               </Menu.Item>
               <Menu.Separator className="mx-2 my-1 h-px bg-line" />
               <Menu.Item onClick={() => disconnect()} className="flex cursor-default items-center gap-2 rounded-xl px-3 py-2 text-loss outline-none select-none data-[highlighted]:bg-raised">

@@ -17,7 +17,7 @@
   --color-line: #1a1a1a;
   --color-field: #151521;
   --color-track: #28272a;
-  --color-selected: #568294;
+  --color-selected: #7d6aa8;
 
   --color-ink: #ffffff;
   --color-ink-2: #c7c7c9;
@@ -25,14 +25,14 @@
   --color-ghost: #3f3f3f;
 
   /* Brand: the moodboard's button gradient, cyan to deep blue. */
-  --color-brand: #4081f9;
-  --color-brand-light: #5dd1fe;
-  --color-brand-deep: #313ffe;
-  --color-brand-on-dark: #5dd1fe;
-  --color-brand-sky: #101a33; /* blue-tinted surface (soft tags, tinted blocks) */
+  --color-brand: #774cff;
+  --color-brand-light: #b8a0ff;
+  --color-brand-deep: #5b2bf0;
+  --color-brand-on-dark: #b8a0ff;
+  --color-brand-sky: #1a1233; /* blue-tinted surface (soft tags, tinted blocks) */
 
-  --color-you: #4081f9;
-  --color-you-soft: #101a33;
+  --color-you: #774cff;
+  --color-you-soft: #1a1233;
   --color-crowd: #a3a3a8;
   --color-crowd-soft: #1a1a1c;
 
@@ -112,9 +112,9 @@ body {
     inset 0 1px 0 rgb(255 255 255 / 0.5),
     inset 0 0 0 1px rgb(255 255 255 / 0.14),
     inset 0 -1px 0 rgb(0 0 0 / 0.2),
-    inset 0 -10px 16px -10px rgb(93 209 254 / 0.65),
+    inset 0 -10px 16px -10px rgb(184 160 255 / 0.65),
     0 1px 2px rgb(0 0 0 / 0.4),
-    0 10px 28px -12px rgb(64 129 249 / 0.75);
+    0 10px 28px -12px rgb(119 76 255 / 0.75);
   text-shadow: 0 1px 1px rgb(0 0 0 / 0.18);
   transition: transform 160ms var(--ease-out), box-shadow 200ms var(--ease-out), filter 200ms var(--ease-out);
 }
@@ -145,7 +145,7 @@ body {
     inset 0 1px 0 rgb(255 255 255 / 0.32),
     inset 0 -1px 0 rgb(255 255 255 / 0.08),
     inset 0 0 0 1px rgb(255 255 255 / 0.07),
-    inset 0 -6px 10px -6px rgb(93 209 254 / 0.12),
+    inset 0 -6px 10px -6px rgb(184 160 255 / 0.12),
     0 6px 14px -6px rgb(0 0 0 / 0.7);
   backdrop-filter: blur(10px) saturate(1.8);
   -webkit-backdrop-filter: blur(10px) saturate(1.8);
@@ -231,7 +231,7 @@ body {
   box-shadow:
     inset 0 1px 0 rgb(255 255 255 / 0.7),
     inset 0 0 0 1px rgb(255 255 255 / 0.18),
-    inset 0 -4px 8px -4px rgb(93 209 254 / 0.45),
+    inset 0 -4px 8px -4px rgb(184 160 255 / 0.45),
     0 4px 12px -2px rgb(0 0 0 / 0.6);
   backdrop-filter: blur(8px) saturate(1.8);
   -webkit-backdrop-filter: blur(8px) saturate(1.8);
@@ -248,7 +248,7 @@ body {
   box-shadow:
     inset 0 1px 0 rgb(255 255 255 / 0.7),
     inset 0 0 0 1px rgb(255 255 255 / 0.18),
-    inset 0 -4px 8px -4px rgb(93 209 254 / 0.45),
+    inset 0 -4px 8px -4px rgb(184 160 255 / 0.45),
     0 4px 12px -2px rgb(0 0 0 / 0.6);
 }
 .glass-range:active::-webkit-slider-thumb {
@@ -258,7 +258,7 @@ body {
   box-shadow:
     inset 0 1px 0 rgb(255 255 255 / 0.7),
     inset 0 0 0 1px rgb(255 255 255 / 0.18),
-    0 0 0 3px rgb(64 129 249 / 0.5),
+    0 0 0 3px rgb(119 76 255 / 0.5),
     0 4px 12px -2px rgb(0 0 0 / 0.6);
 }
 

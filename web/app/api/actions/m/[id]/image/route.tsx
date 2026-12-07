@@ -20,7 +20,7 @@ export async function GET(_req: Request, ctx: { params: Promise<{ id: string }> 
     (
       <div style={{ width: W, height: H, display: "flex", flexDirection: "column", background: "#0a0a0a", color: "#fff", padding: 60, fontFamily: "sans-serif" }}>
         <div style={{ display: "flex", fontSize: 34, fontWeight: 700, letterSpacing: -1 }}>
-          sprd<span style={{ color: "#5dd1fe" }}>.</span>
+          sprd<span style={{ color: "#b8a0ff" }}>.</span>
         </div>
         <div style={{ display: "flex", marginTop: 48, fontSize: 56, fontWeight: 700, lineHeight: 1.05, letterSpacing: -2 }}>
           {m ? `Where will ${m.symbol} land?` : "Market not found"}
@@ -33,12 +33,12 @@ export async function GET(_req: Request, ctx: { params: Promise<{ id: string }> 
         <svg width={W} height={H} viewBox={`0 0 ${W} ${H}`} style={{ position: "absolute", left: 0, top: 0 }}>
           <defs>
             <linearGradient id="g" x1="0" y1="0" x2="1" y2="0">
-              <stop offset="0" stopColor="#5dd1fe" />
-              <stop offset="0.55" stopColor="#4081f9" />
-              <stop offset="1" stopColor="#313ffe" />
+              <stop offset="0" stopColor="#b8a0ff" />
+              <stop offset="0.55" stopColor="#774cff" />
+              <stop offset="1" stopColor="#5b2bf0" />
             </linearGradient>
           </defs>
-          <polygon points={`60,${H - 120} ${pts} ${60 + curveW},${H - 120}`} fill="#4081f9" fillOpacity="0.14" />
+          <polygon points={`60,${H - 120} ${pts} ${60 + curveW},${H - 120}`} fill="#774cff" fillOpacity="0.14" />
           <polyline points={pts} fill="none" stroke="url(#g)" strokeWidth="6" strokeLinecap="round" />
           <line x1="60" x2={60 + curveW} y1={H - 120} y2={H - 120} stroke="#28272a" strokeWidth="2" />
         </svg>

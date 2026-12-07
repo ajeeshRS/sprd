@@ -27,7 +27,7 @@ export const LOGO_PIXELS: Pixel[] = [
 ];
 
 /** Six flat bands, cyan to deep blue: the moodboard's button gradient, quantised like pixel art. */
-export const LOGO_BANDS = ["#5dd1fe", "#4fb2fc", "#4692fa", "#4071f9", "#3a57fb", "#313ffe"] as const;
+export const LOGO_BANDS = ["#b8a0ff", "#a68bff", "#9475ff", "#8460ff", "#7449fb", "#5b2bf0"] as const;
 export const bandOf = (p: Pixel) => Math.min(LOGO_BANDS.length - 1, Math.floor((p.c + p.r * 0.35) / 2.9));
 
 export function Mark({ className, mono }: { className?: string; mono?: boolean }) {

@@ -52,8 +52,8 @@ export function Hero() {
 
       {/* A soft light from above: a wide, faint cone of brand blue onto the headline, so the
           top half is lit like the liquid below instead of flat black. Static, one gradient. */}
-      <div aria-hidden className="pointer-events-none absolute inset-x-0 top-0 -z-10 h-[75%] bg-[radial-gradient(55%_60%_at_50%_-8%,rgb(64_129_249/0.16),rgb(64_129_249/0.05)_45%,transparent_75%)]" />
-      <div aria-hidden className="pointer-events-none absolute inset-x-0 top-0 -z-10 h-[45%] bg-[radial-gradient(22%_50%_at_50%_-10%,rgb(93_209_254/0.12),transparent_80%)]" />
+      <div aria-hidden className="pointer-events-none absolute inset-x-0 top-0 -z-10 h-[75%] bg-[radial-gradient(55%_60%_at_50%_-8%,rgb(119_76_255/0.16),rgb(119_76_255/0.05)_45%,transparent_75%)]" />
+      <div aria-hidden className="pointer-events-none absolute inset-x-0 top-0 -z-10 h-[45%] bg-[radial-gradient(22%_50%_at_50%_-10%,rgb(184_160_255/0.12),transparent_80%)]" />
       {/* Film grain: a barely visible noise over the whole hero, so black reads as rich black. */}
       <div aria-hidden className="hero-grain pointer-events-none absolute inset-0 -z-10" />
 

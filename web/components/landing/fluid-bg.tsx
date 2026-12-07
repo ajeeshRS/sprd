@@ -109,17 +109,17 @@ void main() {
   float wisp = smoothstep(0.48, 0.7, f) * smoothstep(surface + 0.34, surface, uv.y);
 
   vec3 bg = vec3(0.039);
-  vec3 cyan = vec3(0.36, 0.82, 1.0);    // brand-light, at the lit surface
-  vec3 blue = vec3(0.25, 0.47, 0.98);   // brand, just below it
-  vec3 indigo = vec3(0.08, 0.1, 0.36);  // deep, toward the floor
+  vec3 cyan = vec3(0.74, 0.64, 1.0);    // brand-light, at the lit surface
+  vec3 blue = vec3(0.47, 0.30, 1.0);   // brand, just below it
+  vec3 indigo = vec3(0.17, 0.07, 0.40);  // deep, toward the floor
   vec3 liquid = mix(cyan, blue, smoothstep(0.0, 0.3, depth));
   liquid = mix(liquid, indigo, smoothstep(0.3, 1.0, depth));
 
   vec3 col = mix(bg, blue * 0.8, wisp * 0.75);
   col = mix(col, liquid, body);
-  col += vec3(0.55, 0.9, 1.0) * rim * 0.3 * body;
-  col += vec3(0.78, 0.95, 1.0) * crest * 0.42;
-  col += vec3(0.85, 0.97, 1.0) * glow;
+  col += vec3(0.78, 0.68, 1.0) * rim * 0.3 * body;
+  col += vec3(0.90, 0.84, 1.0) * crest * 0.42;
+  col += vec3(0.94, 0.90, 1.0) * glow;
   gl_FragColor = vec4(col, 1.0);
 }`;
 

@@ -176,7 +176,7 @@ export function Onboarding() {
   return (
     <div className="relative flex flex-1 items-start justify-center px-5 pt-14 pb-24 sm:pt-20">
       {/* A faint blue light behind the card, like the moodboard's soft glow. */}
-      <div className="pointer-events-none absolute inset-x-0 top-0 h-[26.25rem] bg-[radial-gradient(50%_60%_at_50%_0%,rgb(64_129_249/0.14),transparent)]" aria-hidden />
+      <div className="pointer-events-none absolute inset-x-0 top-0 h-[26.25rem] bg-[radial-gradient(50%_60%_at_50%_0%,rgb(119_76_255/0.14),transparent)]" aria-hidden />
       <div className="relative w-full max-w-[26.25rem]">
         {step === 0 && (
           <StepCard step={0} title="Start trading on Solana" lead="Connect a wallet to trade. Devnet only: everything here uses test money.">

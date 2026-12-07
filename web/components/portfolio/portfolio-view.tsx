@@ -8,7 +8,9 @@ import { BigUsd } from "@/components/ui/big-usd";
 import { Button } from "@/components/ui/button";
 import { Countdown } from "@/components/ui/countdown";
 import { Tag } from "@/components/ui/tag";
+import { SegmentedTabs } from "@/components/ui/segmented-tabs";
 import { useConnectDialog } from "@/components/wallet/wallet-ui";
+import { HistoryList } from "./history-list";
 import { useMarkets, useMyPositions, useOraclePrice } from "@/lib/chain/hooks";
 import { useClaimed } from "@/lib/claimed";
 import { buildClaims } from "@/lib/chain/tx";
@@ -37,12 +39,12 @@ function GroupCard({ g: raw }: { g: Group }) {
   const posted = g.rows.reduce((s, r) => s + r.p.collateral, 0);
   const value = g.rows.reduce((s, r) => s + (r.value ?? 0), 0);
   return (
-    <article className="card p-5 sm:p-6">
+    <article className="card p-4 sm:p-5">
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div className="flex items-start gap-3.5">
-          <AssetIcon symbol={market.symbol} size={40} />
+          <AssetIcon symbol={market.symbol} size={32} />
           <div>
-          <Link href={`/m/${market.id}`} className="text-lg font-medium tracking-[-0.02em] [@media(hover:hover)]:hover:underline">
+          <Link href={`/m/${market.id}`} className="text-base font-medium tracking-[-0.02em] [@media(hover:hover)]:hover:underline">
             Where will {market.symbol} be at {formatClock(market.expiry)}?
           </Link>
           <p className="mt-0.5 text-[0.8125rem] text-muted">
@@ -63,11 +65,11 @@ function GroupCard({ g: raw }: { g: Group }) {
           )}
         </Tag>
       </div>
-      <ul className="mt-4 flex flex-col divide-y divide-line text-[0.875rem]">
+      <ul className="mt-3 flex flex-col divide-y divide-line text-[0.8125rem]">
         {g.rows.map(({ p, value: v }) => {
           const r = readout(p.to, market.tick);
           return (
-            <li key={p.id} className="tnum flex flex-wrap items-center justify-between gap-2 py-2.5">
+            <li key={p.id} className="tnum flex flex-wrap items-center justify-between gap-2 py-2">
               <span>
                 Your curve: most likely <span className="font-medium">{r.mostLikely}</span>
                 <span className="text-muted"> · 2 in 3 {r.band}</span>
@@ -85,7 +87,7 @@ function GroupCard({ g: raw }: { g: Group }) {
           );
         })}
       </ul>
-      <div className="mt-4 flex flex-wrap items-center justify-between gap-3 border-t border-line pt-4 text-[0.875rem]">
+      <div className="mt-3 flex flex-wrap items-center justify-between gap-3 border-t border-line pt-3 text-[0.8125rem]">
         <span className="tnum text-muted">
           {g.state === "live" ? "If it closed at the Pyth price now: " : g.state === "settled" ? "You get back: " : "Waiting for the first Pyth price after close"}
           {g.state !== "settling" && <span className="font-medium text-ink">{formatUsd(value)}</span>}
@@ -114,20 +116,51 @@ function GroupCard({ g: raw }: { g: Group }) {
 export function PortfolioView() {
   const { publicKey } = useWallet();
   const openConnect = useConnectDialog((s) => s.setOpen);
+  const [tab, setTab] = useState<"open" | "history">("open");
+
+  const header = (
+    <div className="flex flex-wrap items-end justify-between gap-4">
+      <div>
+        <h1 className="text-[clamp(1.625rem,3vw,2.25rem)] leading-[1.1] font-semibold tracking-[-0.035em]">Portfolio</h1>
+        <p className="mt-1 text-sm text-muted">Your positions across every market, what you can claim, and how past ones closed.</p>
+      </div>
+      {publicKey && (
+        <SegmentedTabs
+          label="Positions"
+          value={tab}
+          onChange={setTab}
+          options={[
+            { value: "open", label: "Open" },
+            { value: "history", label: "History" },
+          ]}
+        />
+      )}
+    </div>
+  );
+  return (
+    <section className="mx-auto flex w-full max-w-[77.5rem] flex-col gap-5 px-5 pb-16 sm:px-8">
+      {header}
+      {!publicKey ? (
+        <div className="card px-6 py-10 text-center">
+          <p className="text-base font-medium">Connect a wallet to see your positions.</p>
+          <Button className="mt-4" onClick={() => openConnect(true)}>
+            Connect wallet
+          </Button>
+        </div>
+      ) : tab === "open" ? (
+        <OpenPositions />
+      ) : (
+        <HistoryList wallet={publicKey.toBase58()} />
+      )}
+    </section>
+  );
+}
+
+function OpenPositions() {
   const { data: positions } = useMyPositions();
   const { data: markets } = useMarkets();
   const now = useNow(5000);
 
-  if (!publicKey) {
-    return (
-      <div className="card px-6 py-12 text-center">
-        <p className="text-lg font-medium">Connect a wallet to see your positions.</p>
-        <Button className="mt-5" onClick={() => openConnect(true)}>
-          Connect wallet
-        </Button>
-      </div>
-    );
-  }
   if (!positions || !markets) return <div className="h-64 animate-pulse rounded-card bg-sunken motion-reduce:animate-none" />;
 
   const byId = new Map(markets.map((m) => [m.id, m]));
@@ -152,9 +185,9 @@ export function PortfolioView() {
 
   if (groups.length === 0) {
     return (
-      <div className="card px-6 py-12 text-center">
-        <p className="text-lg font-medium">No open positions.</p>
-        <p className="mt-1 text-sm text-muted">Claimed positions close and leave your wallet&apos;s list.</p>
+      <div className="card px-6 py-10 text-center">
+        <p className="text-base font-medium">No open positions.</p>
+        <p className="mt-1 text-sm text-muted">Claimed positions move to History.</p>
         <Link href="/markets" className="mt-5 inline-block text-sm font-medium underline">
           View live markets
         </Link>
@@ -162,20 +195,22 @@ export function PortfolioView() {
     );
   }
   return (
-    <div className="flex flex-col gap-6">
-      <div className="grid gap-4 sm:grid-cols-2">
-        <div className="card p-5">
+    <div className="flex flex-col gap-4">
+      <div className="grid gap-3 sm:grid-cols-2">
+        <div className="card px-4 py-3.5">
           <div className="text-[0.8125rem] text-muted">Posted in open positions</div>
-          <BigUsd value={posted} size="lg" />
+          <BigUsd value={posted} size="md" />
         </div>
-        <div className="card p-5">
+        <div className="card px-4 py-3.5">
           <div className="text-[0.8125rem] text-muted">Ready to claim</div>
-          <BigUsd value={claimable} size="lg" className={claimable > 0 ? "text-gain" : undefined} />
+          <BigUsd value={claimable} size="md" className={claimable > 0 ? "text-gain" : undefined} />
         </div>
       </div>
-      {groups.map((g) => (
-        <GroupCard key={g.market.id} g={g} />
-      ))}
+      <div className="grid gap-3 lg:grid-cols-2">
+        {groups.map((g) => (
+          <GroupCard key={g.market.id} g={g} />
+        ))}
+      </div>
     </div>
   );
 }

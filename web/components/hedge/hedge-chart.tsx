@@ -10,15 +10,16 @@ const H = 260;
 const PAD = { top: 16, right: 12, bottom: 28, left: 12 };
 
 /**
- * P&L at the close across closing prices: the perp alone (dashed), the hedge's payout
- * (blue), and the two together (white). Where the white line sits above the dashed one,
- * the hedge is helping.
+ * Change in P&L from now to the close, across closing prices: the perp alone (dashed),
+ * the hedge's payout (blue), and the two together (white). The perp is measured from its
+ * P&L at today's price, so profit already made doesn't flatten the scale. Where the white
+ * line sits above the dashed one, the hedge is helping.
  */
 export function HedgeChart({
   crowd,
   target,
   k,
-  perp,
+  perp: perpTotal,
   spot,
   liquidation,
   tick,
@@ -32,6 +33,8 @@ export function HedgeChart({
   tick: number;
 }) {
   const dom: [number, number] = [crowd.mu - 3.5 * crowd.sigma, crowd.mu + 3.5 * crowd.sigma];
+  const base = perpTotal(spot);
+  const perp = (x: number) => perpTotal(x) - base;
   const hedge = (x: number) => (target ? payout(x, crowd, target, k) : 0);
   const both = (x: number) => perp(x) + hedge(x);
   const N = 140;

@@ -13,7 +13,7 @@ const ROWS: { label: string; sprd: Cell; brackets: Cell; perps: Cell }[] = [
   { label: "One pool prices every outcome", sprd: "yes", brackets: "One book per bracket", perps: "no" },
   { label: "Trade volatility (Calm, Wild)", sprd: "yes", brackets: "no", perps: "no" },
   { label: "Hedge a perp at the close", sprd: "yes", brackets: "One price level", perps: "no" },
-  { label: "Settles at a set time, on Pyth", sprd: "yes", brackets: "Varies", perps: "no" },
+  { label: "Settles at a set time, on Pyth", sprd: "yes", brackets: "Varies", perps: "No expiry" },
 ];
 
 function Value({ v, strong }: { v: Cell; strong?: boolean }) {
@@ -25,7 +25,7 @@ function Value({ v, strong }: { v: Cell; strong?: boolean }) {
 /** RAX-style comparison: the product against what traders use today. */
 export function CompareTable() {
   return (
-    <section className="mx-auto w-full max-w-[77.5rem] px-5 py-16 sm:px-8">
+    <section className="mx-auto w-full max-w-[70rem] px-6 py-24 sm:px-12 lg:px-16">
       <Reveal className="grid gap-8 lg:grid-cols-[1fr_1.4fr] lg:items-center">
         <div>
           <h2 className="max-w-[16ch] text-[clamp(1.75rem,3.2vw,2.5rem)] leading-[1.08] font-semibold tracking-[-0.04em]">How it compares</h2>

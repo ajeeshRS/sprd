@@ -59,7 +59,7 @@ export function Hero() {
 
       <motion.div
         style={{ y: contentY, opacity: contentO }}
-        className="mx-auto flex w-full max-w-[77.5rem] flex-1 flex-col items-center px-5 pt-[clamp(3.5rem,14vh,9.5rem)] text-center sm:px-8"
+        className="mx-auto flex w-full max-w-[70rem] flex-1 flex-col items-center px-6 pt-[clamp(3.5rem,14vh,9.5rem)] text-center sm:px-8"
       >
         <h1 className="rise max-w-[15ch] text-[clamp(2.75rem,min(7.4vw,11vh),6.5rem)] leading-[0.98] font-medium tracking-[-0.05em] text-balance" style={rise(0)}>
           {CATEGORY}

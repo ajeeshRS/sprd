@@ -38,7 +38,7 @@ const USES = [
 /** What you can do with the curve: four cards, each with a pixel object that assembles as it scrolls in. */
 export function Features() {
   return (
-    <section className="mx-auto w-full max-w-[77.5rem] px-5 py-16 sm:px-8">
+    <section className="mx-auto w-full max-w-[70rem] px-6 py-24 sm:px-12 lg:px-16">
       <Reveal>
         <h2 className="max-w-[20ch] text-[clamp(1.75rem,3.2vw,2.5rem)] leading-[1.08] font-semibold tracking-[-0.04em]">Built around one curve</h2>
         <p className="mt-3 max-w-[52ch] text-base leading-relaxed text-ink-2">

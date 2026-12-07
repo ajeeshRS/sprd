@@ -128,8 +128,8 @@ export function ScrollStory() {
   const you = reduce ? snapped : scrubbed;
 
   return (
-    <section id="how" className="relative mx-auto w-full max-w-[77.5rem] scroll-mt-14 px-5 sm:px-8">
-      <Reveal className="pt-20 pb-4">
+    <section id="how" className="relative mx-auto w-full max-w-[70rem] scroll-mt-14 px-6 sm:px-12 lg:px-16">
+      <Reveal className="pt-28 pb-4">
         <h2 className="max-w-[20ch] text-[clamp(1.75rem,3.2vw,2.5rem)] leading-[1.08] font-semibold tracking-[-0.04em]">Four ways to trade a price</h2>
         <p className="mt-3 max-w-[52ch] text-base leading-relaxed text-ink-2">
           Every market has one curve: where the crowd thinks the price will be at the close. Each trade reshapes it, and you&apos;re
@@ -174,7 +174,7 @@ export function ScrollStory() {
         </div>
 
         {/* The pinned stage. */}
-        <div className="sticky top-14 z-10 order-1 -mx-5 bg-canvas/90 px-5 pt-3 pb-3 backdrop-blur sm:-mx-8 sm:px-8 lg:static lg:order-2 lg:mx-0 lg:bg-transparent lg:p-0 lg:backdrop-blur-none">
+        <div className="sticky top-14 z-10 order-1 -mx-6 bg-canvas/90 px-6 pt-3 pb-3 backdrop-blur sm:-mx-12 sm:px-12 lg:static lg:order-2 lg:mx-0 lg:bg-transparent lg:p-0 lg:backdrop-blur-none">
           <div className="lg:sticky lg:top-[calc(50vh-12rem)]">
             <div className="card p-5 sm:p-6">
               <div className="flex items-center justify-between text-xs text-muted">

@@ -118,3 +118,48 @@ export const PIXEL_RANGE = [
   "#..........#",
   "###......###",
 ];
+
+/** Capped loss: a shield with a bright core. */
+export const PIXEL_SHIELD = [
+  ".##########.",
+  ".##########.",
+  ".##......##.",
+  ".##..oo..##.",
+  ".##.oooo.##.",
+  ".##.oooo.##.",
+  ".##..oo..##.",
+  "..##....##..",
+  "...##..##...",
+  "....####....",
+  ".....##.....",
+];
+
+/** One pool for every range: the crowd's bell, drawn as a curve over a single pool. */
+export const PIXEL_BELL = [
+  ".....oo.....",
+  "....#..#....",
+  "....#..#....",
+  "...#....#...",
+  "...#....#...",
+  "..#......#..",
+  ".##......##.",
+  "##........##",
+  "gggggggggggg",
+  "gggggggggggg",
+];
+
+/** Paid for by trading: three coins stacked, each a lit face over a dark edge. */
+export const PIXEL_COINS = [
+  "..########..",
+  ".##oooooo##.",
+  "..########..",
+  ".gggggggggg.",
+  "..########..",
+  ".##########.",
+  "..########..",
+  ".gggggggggg.",
+  "..########..",
+  ".##########.",
+  "..########..",
+  "..gggggggg..",
+];

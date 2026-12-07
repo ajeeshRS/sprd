@@ -29,3 +29,7 @@ __pycache__/
 # Local-only design references
 do-not-commit/
 keeper/node_modules/
+
+# Local editor / agent config
+.claude/
+.DS_Store

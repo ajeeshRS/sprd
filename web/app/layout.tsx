@@ -17,7 +17,7 @@ const geistMono = Geist_Mono({
   subsets: ["latin"],
 });
 
-const SITE = process.env.NEXT_PUBLIC_SITE_URL ?? "https://sprd-flax.vercel.app";
+const SITE = process.env.NEXT_PUBLIC_SITE_URL ?? "https://www.sprd.live";
 const DESCRIPTION = "Trade where a price will land, on one live curve. Your max loss is set before you sign, and Pyth settles it about a minute after the close.";
 
 export const metadata: Metadata = {

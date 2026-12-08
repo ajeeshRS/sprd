@@ -11,7 +11,7 @@
 ![Solana devnet](https://img.shields.io/badge/Solana-devnet-774cff.svg)
 ![Anchor 1.2.2](https://img.shields.io/badge/Anchor-1.2.2-774cff.svg)
 
-[Live app](https://sprd-flax.vercel.app) · [Devnet proof](#proven-on-devnet) · [Architecture](#architecture) · [Quick start](#quick-start)
+[Live app](https://www.sprd.live) · [Devnet proof](#proven-on-devnet) · [Architecture](#architecture) · [Quick start](#quick-start)
 
 </div>
 

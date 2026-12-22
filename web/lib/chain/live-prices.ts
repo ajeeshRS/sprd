@@ -17,6 +17,8 @@ const wanted = new Map<string, number>(); // feed -> subscriber count
 const listeners = new Set<() => void>();
 let available: boolean | null = null; // null = not known yet
 let timer: ReturnType<typeof setInterval> | null = null;
+let retry: ReturnType<typeof setTimeout> | null = null;
+const RETRY_MS = 60_000;
 let version = 0;
 
 function emit() {
@@ -35,6 +37,18 @@ async function poll() {
     available = true;
   } catch {
     available = false;
+    // The route is down (no or expired Hermes key): stop the per-second poll, retry in a minute.
+    if (timer) {
+      clearInterval(timer);
+      timer = null;
+      retry = setTimeout(() => {
+        retry = null;
+        if (wanted.size && !timer) {
+          timer = setInterval(poll, POLL_MS);
+          void poll();
+        }
+      }, RETRY_MS);
+    }
   }
   emit();
 }
@@ -42,7 +56,7 @@ async function poll() {
 function want(feed: string) {
   const f = feed.toLowerCase();
   wanted.set(f, (wanted.get(f) ?? 0) + 1);
-  if (!timer) {
+  if (!timer && !retry) {
     timer = setInterval(poll, POLL_MS);
     void poll();
   }

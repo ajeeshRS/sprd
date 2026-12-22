@@ -11,6 +11,7 @@ import { Button } from "@/components/ui/button";
 import { useConnectDialog } from "@/components/wallet/wallet-ui";
 import { ASSETS, DURATIONS, PROGRAM_ID, US_EQUITIES } from "@/lib/chain/config";
 import { useMarkets, useOraclePrice, useUsdcBalance } from "@/lib/chain/hooks";
+import { useKeeperAsleep } from "@/lib/chain/keeper";
 import { buildCreateMarket, buildWithdrawBacking } from "@/lib/chain/tx";
 import { useSendTx } from "@/lib/chain/use-send";
 import { curve, type Gaussian } from "@/lib/dm";
@@ -125,7 +126,8 @@ export function BackView() {
   const { publicKey } = useWallet();
   const openConnect = useConnectDialog((s) => s.setOpen);
   const send = useSendTx();
-  const { data } = useMarkets();
+  const { data } = useMarkets("all");
+  const asleep = useKeeperAsleep();
   const { balance } = useUsdcBalance();
   const now = useNow(5000);
   const [symbol, setSymbol] = useState("SOL");
@@ -177,6 +179,11 @@ export function BackView() {
     <div className="mx-auto w-full max-w-[77.5rem] px-5 pt-6 pb-16 sm:px-8">
       <h1 className="text-[clamp(1.625rem,3vw,2.25rem)] leading-[1.1] font-semibold tracking-[-0.035em]">Back a market</h1>
       <p className="mt-1 text-sm text-muted">Open a market on any asset and fund its pool. You earn when traders misjudge where the price lands.</p>
+      {asleep && (
+        <p className="mt-4 rounded-xl bg-white/[0.025] px-3 py-2.5 text-sm text-ink-2 ring-1 ring-inset ring-white/[0.06]">
+          The bot that settles markets is offline, so a market opened now won&apos;t settle on its own and its test USDC would stay locked.
+        </p>
+      )}
 
       <div className="mt-6 grid gap-5 lg:grid-cols-[minmax(0,1fr)_24rem] lg:items-start">
         <section className="card flex flex-col gap-5 p-4 sm:p-5" aria-label="New market">

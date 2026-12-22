@@ -11,7 +11,8 @@ import { Tag } from "@/components/ui/tag";
 import { SegmentedTabs } from "@/components/ui/segmented-tabs";
 import { useConnectDialog } from "@/components/wallet/wallet-ui";
 import { HistoryList } from "./history-list";
-import { useMarkets, useMyPositions, useOraclePrice } from "@/lib/chain/hooks";
+import { useMarketsById, useMyPositions, useOraclePrice } from "@/lib/chain/hooks";
+import { isStuck } from "@/lib/chain/keeper";
 import { useClaimed } from "@/lib/claimed";
 import { buildClaims } from "@/lib/chain/tx";
 import { useSendTx } from "@/lib/chain/use-send";
@@ -30,6 +31,7 @@ function GroupCard({ g: raw }: { g: Group }) {
   const [busy, setBusy] = useState(false);
   const markClaimed = useClaimed((s) => s.add);
   const { market } = raw;
+  const now = useNow(5000);
   // Live groups are valued at this market's own live Pyth price.
   const spot = useOraclePrice(market.feedId)?.price ?? null;
   const g: Group =
@@ -59,7 +61,7 @@ function GroupCard({ g: raw }: { g: Group }) {
               <Countdown to={market.expiry} />
             </>
           ) : g.state === "settling" ? (
-            "Settling with Pyth…"
+            isStuck(market, now) ? "Closed, never settled" : "Settling with Pyth…"
           ) : (
             `Closed at $${formatPrice(market.outcome!, market.tick)}`
           )}
@@ -158,10 +160,12 @@ export function PortfolioView() {
 
 function OpenPositions() {
   const { data: positions } = useMyPositions();
-  const { data: markets } = useMarkets();
+  // Only the markets this wallet holds positions in, not the whole list.
+  const { data: markets } = useMarketsById(positions?.map((p) => p.market) ?? []);
   const now = useNow(5000);
 
-  if (!positions || !markets) return <div className="h-64 animate-pulse rounded-card bg-sunken motion-reduce:animate-none" />;
+  // Markets load after positions (they come from them): wait for both.
+  if (!positions || !markets || (positions.length > 0 && markets.length === 0)) return <div className="h-64 animate-pulse rounded-card bg-sunken motion-reduce:animate-none" />;
 
   const byId = new Map(markets.map((m) => [m.id, m]));
   const groups: Group[] = [];

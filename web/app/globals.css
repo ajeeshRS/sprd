@@ -402,3 +402,36 @@ body {
     animation-name: fade;
   }
 }
+
+/* The keeper-offline curve: slow breathing and drifting z's (a rare screen, so it can be playful). */
+.snooze {
+  animation: snooze 3.6s ease-in-out infinite alternate;
+}
+@keyframes snooze {
+  to {
+    transform: scaleY(0.93);
+  }
+}
+.zzz {
+  animation: zzz 3s ease-in-out infinite;
+}
+@keyframes zzz {
+  0% {
+    opacity: 0;
+    transform: translate(-4px, 8px);
+  }
+  40%,
+  60% {
+    opacity: 1;
+  }
+  100% {
+    opacity: 0;
+    transform: translate(6px, -10px);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .snooze,
+  .zzz {
+    animation: none;
+  }
+}

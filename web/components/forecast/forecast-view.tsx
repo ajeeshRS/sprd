@@ -136,7 +136,7 @@ const width = fp(m.sigma);     // one width: a 2-in-3 band either side
 const closesAt = m.expiryTs;   // unix seconds`;
 
 export function ForecastView() {
-  const { data } = useMarkets();
+  const { data } = useMarkets("all");
   const now = useNow(5000);
   const live = useMemo(() => (data ?? []).filter((m) => m.status === "open" && now !== null && m.expiry > now), [data, now]);
   const settled = useMemo(() => (data ?? []).filter((m) => m.status === "settled" && m.outcome !== null && m.crowd.sigma > 0), [data]);

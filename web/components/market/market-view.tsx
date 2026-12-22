@@ -13,6 +13,7 @@ import { Tag } from "@/components/ui/tag";
 import { useConnectDialog } from "@/components/wallet/wallet-ui";
 import { shortAddr } from "@/lib/chain/codec";
 import { useMarket, useOraclePrice, usePositions } from "@/lib/chain/hooks";
+import { isStuck } from "@/lib/chain/keeper";
 import { useClaimed } from "@/lib/claimed";
 import { buildClaims, buildTrade } from "@/lib/chain/tx";
 import { useSendTx } from "@/lib/chain/use-send";
@@ -495,7 +496,7 @@ function Loaded({ market }: { market: Market }) {
                     Closed at ${formatPrice(market.outcome!, market.tick)}
                   </span>
                 ) : expired ? (
-                  "Settling with Pyth…"
+                  isStuck(market, now) ? "Closed, never settled" : "Settling with Pyth…"
                 ) : (
                   <>
                     <span className="mr-1 opacity-60">Closes in</span>

@@ -2,9 +2,11 @@
 
 import { clsx } from "clsx";
 import { useState } from "react";
+import { KeeperAsleep } from "@/components/keeper-asleep";
 import { Button } from "@/components/ui/button";
 import { US_EQUITIES } from "@/lib/chain/config";
 import { useMarkets } from "@/lib/chain/hooks";
+import { isStuck, useKeeperAsleep } from "@/lib/chain/keeper";
 import { useNow } from "@/lib/use-now";
 import { formatClock, formatCountdown } from "@/lib/format";
 import type { Market } from "@/lib/markets";
@@ -23,17 +25,19 @@ function groupByClose(markets: Market[]): [number, Market[]][] {
 
 /** The opportunity feed: every live round, soonest to close first. */
 export function LiveFeed() {
-  const { data, error, reload } = useMarkets();
-  const now = useNow(5000);
   const [tab, setTab] = useState<Tab>("live");
+  // Settled markets are the long tail: only download them for the Closed tab.
+  const { data, error, reload } = useMarkets(tab === "closed" ? "all" : "open");
+  const now = useNow(5000);
+  const asleep = useKeeperAsleep();
   const [asset, setAsset] = useState<string | null>(null);
 
   // Live: tradable now, soonest to close first. Closed: past expiry, newest first,
-  // whether settled or still waiting for the first Pyth price after close.
+  // whether settled or still waiting for the first Pyth price after close (but not ones that never will).
   const all = data ?? [];
   const live = all.filter((m) => m.status === "open" && (now === null || m.expiry > now));
   const closed = all
-    .filter((m) => m.status === "settled" || (now !== null && m.expiry <= now))
+    .filter((m) => m.status === "settled" || (now !== null && m.expiry <= now && !isStuck(m, now)))
     .sort((a, b) => b.expiry - a.expiry)
     .slice(0, 12);
   const pool = tab === "live" ? live : closed;
@@ -83,7 +87,7 @@ export function LiveFeed() {
         </div>
       )}
 
-      {tab === "live" && data !== null && !live.some((m) => US_EQUITIES.has(m.symbol)) && (
+      {tab === "live" && data !== null && !asleep && !live.some((m) => US_EQUITIES.has(m.symbol)) && (
         <p className="mt-3 text-xs text-muted">
           Stock markets (TSLA, QQQ) open with the US market: Monday to Friday, 9:30 AM to 4:00 PM ET.
         </p>
@@ -129,7 +133,8 @@ export function LiveFeed() {
           </Button>
         </div>
       )}
-      {data !== null && shown.length === 0 && (
+      {tab === "live" && asleep && <KeeperAsleep className="pt-10" />}
+      {data !== null && shown.length === 0 && !(tab === "live" && asleep) && (
         <div className={clsx("mt-8 card px-6 py-10 text-center text-[0.9375rem] text-ink-2")}>
           {tab === "live"
             ? "No live markets right now. New SOL and BTC markets open every 15 minutes."

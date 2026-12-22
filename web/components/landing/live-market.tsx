@@ -2,10 +2,12 @@
 
 import { ArrowRight, ArrowUpRight } from "lucide-react";
 import Link from "next/link";
+import { KeeperAsleep } from "@/components/keeper-asleep";
 import { MiniCurve } from "@/components/market/market-view";
 import { AssetIcon } from "@/components/ui/asset-icon";
 import { Countdown } from "@/components/ui/countdown";
-import { useOraclePrice } from "@/lib/chain/hooks";
+import { useOraclePrice, useSettledCount } from "@/lib/chain/hooks";
+import { useKeeperAsleep } from "@/lib/chain/keeper";
 import { normalPdf } from "@/lib/dm";
 import { implied } from "@/lib/forecast";
 import { formatClock, formatPrice, formatUsd } from "@/lib/format";
@@ -68,7 +70,8 @@ function Stat({ label, value }: { label: string; value: string }) {
 export function LiveMarket() {
   const { market: m, markets, now } = useFeaturedMarket();
   const oracle = useOraclePrice(m?.feedId ?? "");
-  const settled = markets?.filter((x) => x.status === "settled").length ?? null;
+  const settled = useSettledCount();
+  const asleep = useKeeperAsleep();
   const open = markets && now !== null ? markets.filter((x) => x.status === "open" && x.expiry > now) : null;
   const assets = open ? new Set(open.map((x) => x.symbol)).size : null;
 
@@ -76,15 +79,21 @@ export function LiveMarket() {
     <section className="mx-auto w-full max-w-[70rem] px-6 pt-28 sm:px-12 lg:px-16" aria-labelledby="live-h">
       <Reveal>
         <h2 id="live-h" className="max-w-[20ch] text-[clamp(1.75rem,3.2vw,2.5rem)] leading-[1.08] font-semibold tracking-[-0.04em]">
-          A market, right now
+          {asleep ? "A market, usually" : "A market, right now"}
         </h2>
         <p className="mt-3 max-w-[56ch] text-base leading-relaxed text-ink-2">
-          Real data from Solana devnet: the crowd&apos;s curve, the four trades as they&apos;re priced this second, and the Pyth price it settles on.
+          {asleep
+            ? "This is where a live devnet market sits: the crowd's curve, the four trades priced this second, and the Pyth price it settles on."
+            : "Real data from Solana devnet: the crowd's curve, the four trades as they're priced this second, and the Pyth price it settles on."}
         </p>
       </Reveal>
 
       <Reveal className="mt-8">
-        {!m ? (
+        {asleep ? (
+          <div className="card px-5 py-10">
+            <KeeperAsleep />
+          </div>
+        ) : !m ? (
           <div className="h-80 animate-pulse rounded-card bg-sunken motion-reduce:animate-none" />
         ) : (
           <div className="card grid gap-5 p-4 sm:p-5 lg:grid-cols-[minmax(0,1.25fr)_minmax(0,1fr)]">
@@ -145,7 +154,7 @@ export function LiveMarket() {
       <Reveal className="mt-3">
         <dl className="grid grid-cols-2 gap-3 md:grid-cols-4">
           <Stat label="Markets settled by Pyth" value={settled === null ? "…" : settled.toLocaleString("en-US")} />
-          <Stat label="Open right now" value={open === null ? "…" : `${open.length} on ${assets} assets`} />
+          <Stat label="Open right now" value={open === null ? "…" : open.length ? `${open.length} on ${assets} assets` : "None, it's asleep"} />
           <Stat label="Settles after the close" value="~1 minute" />
           <Stat label="Liquidations" value="None, ever" />
         </dl>

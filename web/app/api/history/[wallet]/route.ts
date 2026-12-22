@@ -15,8 +15,9 @@ import { decodeMarket } from "@/lib/markets";
  *   GET /api/history/<wallet>  ->  { rows: HistoryRow[] }
  */
 const BASE58 = /^[1-9A-HJ-NP-Za-km-z]{32,44}$/;
-const LIMIT = 300; // recent wallet transactions scanned
-const TTL_MS = 20_000;
+const LIMIT = 200; // wallet transactions scanned on a first visit
+const TTL_MS = 30_000;
+const MAX_WALLETS = 500;
 
 export type HistoryRow = {
   position: string;
@@ -35,7 +36,10 @@ export type HistoryRow = {
   tx: string;
 };
 
-const cache = new Map<string, { at: number; rows: HistoryRow[] }>();
+// Per wallet: what has been scanned so far, so a repeat visit only reads transactions newer
+// than the last one seen (each transaction read costs RPC credits).
+type Scan = { at: number; newest?: string; rows: HistoryRow[]; traded: Map<string, TradedData>; claimed: Map<string, { data: ClaimedData; tx: string; at: number | null }> };
+const scans = new Map<string, Scan>();
 
 type Num = { toString(): string };
 type TradedData = { market: PublicKey; position: PublicKey; owner: PublicKey; newMu?: Num; new_mu?: Num; newSigma?: Num; new_sigma?: Num; collateral: Num };
@@ -46,7 +50,7 @@ const units = (n: Num) => Number(n.toString()) / 10 ** USDC_DECIMALS;
 export async function GET(_req: Request, ctx: { params: Promise<{ wallet: string }> }) {
   const { wallet } = await ctx.params;
   if (!BASE58.test(wallet)) return Response.json({ error: "That doesn't look like a Solana address." }, { status: 400 });
-  const hit = cache.get(wallet);
+  const hit = scans.get(wallet);
   if (hit && Date.now() - hit.at < TTL_MS) return Response.json({ rows: hit.rows });
 
   try {
@@ -55,9 +59,10 @@ export async function GET(_req: Request, ctx: { params: Promise<{ wallet: string
     const parser = new EventParser(program.programId, program.coder);
     const owner = new PublicKey(wallet);
 
-    const sigs = (await connection.getSignaturesForAddress(owner, { limit: LIMIT })).filter((s) => !s.err);
-    const traded = new Map<string, TradedData>();
-    const claimed = new Map<string, { data: ClaimedData; tx: string; at: number | null }>();
+    const all = await connection.getSignaturesForAddress(owner, { limit: LIMIT, until: hit?.newest });
+    const sigs = all.filter((s) => !s.err);
+    const traded = hit?.traded ?? new Map<string, TradedData>();
+    const claimed = hit?.claimed ?? new Map<string, { data: ClaimedData; tx: string; at: number | null }>();
     const programId = program.programId.toBase58();
 
     // Batches of 50, fetched in parallel.
@@ -115,7 +120,8 @@ export async function GET(_req: Request, ctx: { params: Promise<{ wallet: string
       });
     }
     rows.sort((a, b) => (b.claimedAt ?? b.expiry) - (a.claimedAt ?? a.expiry));
-    cache.set(wallet, { at: Date.now(), rows });
+    if (!hit && scans.size >= MAX_WALLETS) scans.delete(scans.keys().next().value!);
+    scans.set(wallet, { at: Date.now(), newest: all[0]?.signature ?? hit?.newest, rows, traded, claimed });
     return Response.json({ rows });
   } catch (e) {
     return Response.json({ error: (e as Error).message || "Couldn't read history" }, { status: 502 });

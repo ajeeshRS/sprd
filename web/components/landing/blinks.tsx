@@ -1,8 +1,10 @@
 "use client";
 
+import { clsx } from "clsx";
 import Link from "next/link";
 import { useEffect, useState } from "react";
 import { Mark } from "@/components/brand/mark";
+import { useKeeperAsleep } from "@/lib/chain/keeper";
 import { useFeaturedMarket } from "./featured-market";
 import { Reveal } from "./reveal";
 
@@ -15,23 +17,25 @@ type Action = { title: string; description: string; disabled?: boolean; links?: 
  */
 export function Blinks() {
   const { market: m } = useFeaturedMarket();
+  const asleep = useKeeperAsleep();
   const [action, setAction] = useState<Action | null>(null);
 
+  const id = m?.id;
   useEffect(() => {
-    if (!m) return;
+    if (!id) return;
     let alive = true;
     const load = () =>
-      fetch(`/api/actions/m/${m.id}`)
+      fetch(`/api/actions/m/${id}`)
         .then((r) => (r.ok ? r.json() : null))
         .then((a: Action | null) => alive && a && setAction(a))
         .catch(() => {});
     load();
-    const id = setInterval(load, 20_000);
+    const t = setInterval(() => document.visibilityState === "visible" && load(), 20_000);
     return () => {
       alive = false;
-      clearInterval(id);
+      clearInterval(t);
     };
-  }, [m]);
+  }, [id]);
 
   return (
     <section className="mx-auto grid w-full max-w-[70rem] items-center gap-10 px-6 py-24 sm:px-12 lg:px-16 lg:grid-cols-[minmax(0,1fr)_24rem]" aria-labelledby="blinks-h">
@@ -68,7 +72,9 @@ export function Blinks() {
               // eslint-disable-next-line @next/next/no-img-element -- the action's own generated image
               <img src={`/api/actions/m/${m.id}/image`} alt="" className="aspect-[2.4/1] w-full object-cover object-[center_78%]" />
             ) : (
-              <div className="aspect-[2.4/1] w-full animate-pulse bg-sunken motion-reduce:animate-none" />
+              <div className={clsx("grid aspect-[2.4/1] w-full place-items-center bg-sunken", !asleep && "animate-pulse motion-reduce:animate-none")}>
+                {asleep && <Mark className="h-14 w-14 opacity-80" />}
+              </div>
             )}
             <div className="p-3">
               <p className="text-sm font-semibold">{action?.title ?? "Where will SOL land?"}</p>

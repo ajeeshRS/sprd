@@ -17,17 +17,24 @@ import { BN } from "@anchor-lang/core";
 import { getAssociatedTokenAddressSync, TOKEN_PROGRAM_ID } from "@solana/spl-token";
 import { PublicKey } from "@solana/web3.js";
 import { ASSETS, DURATIONS, KEY_EXPIRES, KEY_MARGIN_MS, usSessionToday, type Asset } from "./assets";
-import { feedBytes, fromFp, marketPda, scaleFor, toFp } from "./chain";
+import { feedBytes, marketPda, scaleFor, toFp } from "./chain";
 import { connect, readDeployment } from "./env";
 import { HAS_KEY, hermes, updateAt, withPriceUpdate } from "./pyth";
 import { pushFeedAddress, readPushPrice } from "./pushfeed";
 
 const PUSH_WINDOW_SECS = 90; // program: settle::PUSH_WINDOW_SECS
 const RESCUE_AFTER_SECS = 3600; // program: settle::RESCUE_AFTER_SECS
-const TICK_MS = 5_000;
+const TICK_MS = 15_000;
 // A settle that failed is retried after this long, not every tick (RPCs rate-limit).
 const RETRY_AFTER_MS = 60_000;
 const failedAt = new Map<string, number>();
+// Byte offsets in a Market account (8-byte discriminator, then fields in state.rs order).
+const CREATOR_OFFSET = 8;
+const STATUS_OFFSET = 273; // MarketStatus: 0 = Open, 1 = Settled
+const WITHDRAWN_OFFSET = 290; // creator_withdrawn: 0 = false
+const BYTE_0 = "1"; // base58 of the single byte 0
+// Rounds known to exist on-chain, so each one is looked up once, not every tick.
+const opened = new Set<string>();
 
 const { payer, connection, wallet, program } = connect();
 const dep = readDeployment();
@@ -37,7 +44,14 @@ const once = process.argv.includes("--once");
 
 const log = (...a: unknown[]) => console.log(new Date().toISOString().slice(11, 19), ...a);
 const err = (e: unknown) => (e as Error).message.split("\n")[0].slice(0, 160);
-const chainNow = async () => (await connection.getBlockTime(await connection.getSlot("confirmed")))!;
+// Server clock (NTP-synced), a few seconds behind so a market counts as closed only once the
+// chain's clock has passed it too. Saves two RPC calls a tick over asking the chain.
+const CLOCK_LAG_SECS = 3;
+const STALE_FEED_SECS = 300;
+const STALE_RECHECK_MS = 5 * 60_000;
+const staleUntil = new Map<string, number>(); // asset -> when to look at its push feed again
+const staleFeedUntil = new Map<string, number>(); // feed -> when to read it again while settling
+const nowSecs = () => Math.floor(Date.now() / 1000) - CLOCK_LAG_SECS;
 const feedOf = (a: Asset) => dep.feeds[a.symbol];
 const keyUsable = () => HAS_KEY && Date.now() < KEY_EXPIRES - KEY_MARGIN_MS;
 
@@ -56,13 +70,27 @@ async function spotPrice(a: Asset): Promise<number | null> {
     }
   }
   if (!a.push) return null;
-  return (await readPushPrice(connection, feedOf(a))).price;
+  const p = await readPushPrice(connection, feedOf(a));
+  // A stalled push feed (Pyth stopped updating ETH's on devnet) can't settle a market:
+  // don't open one, and don't ask again for a while.
+  if (nowSecs() - p.publishTime > STALE_FEED_SECS) {
+    if (!staleUntil.has(a.symbol)) log(`${a.symbol} push feed is ${Math.round((nowSecs() - p.publishTime) / 60)} min old: not opening markets`);
+    staleUntil.set(a.symbol, Date.now() + STALE_RECHECK_MS);
+    return null;
+  }
+  staleUntil.delete(a.symbol);
+  return p.price;
 }
 
 async function createOne(asset: Asset, ai: number, di: number, expiry: number, sigmaOf: (spot: number) => number) {
   const id = roundId(expiry, ai, di);
   const market = marketPda(program.programId, payer.publicKey, id);
-  if (await connection.getAccountInfo(market)) return;
+  const key = market.toBase58();
+  if (opened.has(key)) return;
+  if (await connection.getAccountInfo(market)) {
+    opened.add(key);
+    return;
+  }
   const spot = await spotPrice(asset);
   if (spot === null) return;
   const sigma = sigmaOf(spot);
@@ -72,6 +100,8 @@ async function createOne(asset: Asset, ai: number, di: number, expiry: number, s
       .createMarket({ marketId: id, k: toFp(k), b: toFp(b), mu: toFp(spot), sigma: toFp(sigma), expiryTs: new BN(expiry), pythFeedId: feedBytes(feedOf(asset)) })
       .accounts({ creator: payer.publicKey, collateralMint: mint, creatorToken: ata, tokenProgram: TOKEN_PROGRAM_ID })
       .rpc();
+    opened.add(key);
+    tracked.set(key, { market, expiry, feed: feedOf(asset).toLowerCase(), mine: true, settled: false });
     log(`opened ${asset.symbol} ${DURATIONS[di].label} -> ${new Date(expiry * 1000).toISOString().slice(11, 16)}Z at $${spot.toPrecision(6)} ±${sigma.toPrecision(3)}`, sig.slice(0, 10));
   } catch (e) {
     log(`open ${asset.symbol} ${DURATIONS[di].label} failed:`, err(e));
@@ -101,6 +131,7 @@ async function openMarkets(now: number) {
     }
     // Without a usable key, only assets that can settle keyless get new markets.
     if (!asset.push && !keyUsable()) continue;
+    if (!keyUsable() && (staleUntil.get(asset.symbol) ?? 0) > Date.now()) continue;
     for (const [di, dur] of DURATIONS.entries()) {
       if (!asset.durations.includes(dur.key)) continue;
       // The market live now ends at the next boundary. Once it is past half-time,
@@ -119,8 +150,8 @@ async function openMarkets(now: number) {
 /** Settle one expired market. Returns how, or null if it should be retried later. */
 async function settleOne(market: PublicKey, feed: string, expiry: number, now: number): Promise<string | null> {
   const asset = ASSETS.find((a) => feedOf(a).toLowerCase() === feed.toLowerCase());
-  // 1. Exact: Pyth's update for the close second, posted from Hermes.
-  if (HAS_KEY && now >= expiry + 2) {
+  // 1. Exact: Pyth's update for the close second, posted from Hermes (only while the key is valid).
+  if (keyUsable() && now >= expiry + 2) {
     try {
       const { data, parsed } = await updateAt(feed, expiry);
       if (parsed.prevPublishTime < expiry && expiry <= parsed.publishTime) {
@@ -147,41 +178,98 @@ async function settleOne(market: PublicKey, feed: string, expiry: number, now: n
 }
 
 /**
- * Settle every expired market, not just the keeper's: settle is permissionless, so the
- * keeper doubles as a public settler for markets anyone opened. It only withdraws backing
- * from its own markets (withdraw_backing pays the creator).
+ * Markets with work left, kept in memory: open markets (any creator, since settle is
+ * permissionless and the keeper doubles as a public settler) and the keeper's own settled
+ * markets whose backing it hasn't withdrawn. The keeper adds the markets it opens; a full
+ * scan of the program (thousands of accounts, an expensive RPC call) runs only every
+ * RESCAN_MS, to pick up markets other people open. Idle ticks make no RPC calls.
  */
+type Tracked = { market: PublicKey; expiry: number; feed: string; mine: boolean; settled: boolean };
+const tracked = new Map<string, Tracked>();
+const RESCAN_MS = 10 * 60_000;
+let lastScan = 0;
+
+async function rescan() {
+  const [open, unwithdrawn] = await Promise.all([
+    program.account.market.all([{ memcmp: { offset: STATUS_OFFSET, bytes: BYTE_0 } }]),
+    program.account.market.all([
+      { memcmp: { offset: CREATOR_OFFSET, bytes: payer.publicKey.toBase58() } },
+      { memcmp: { offset: WITHDRAWN_OFFSET, bytes: BYTE_0 } },
+    ]),
+  ]);
+  const hex = (bytes: number[]) => Buffer.from(bytes).toString("hex");
+  tracked.clear();
+  for (const { publicKey: market, account: m } of [...open, ...unwithdrawn]) {
+    tracked.set(market.toBase58(), {
+      market,
+      expiry: m.expiryTs.toNumber(),
+      feed: "0x" + hex(m.pythFeedId as number[]),
+      mine: m.creator.equals(payer.publicKey),
+      settled: "settled" in (m.status as object),
+    });
+  }
+  lastScan = Date.now();
+}
+
+const canSettle = (feed: string) => keyUsable() || !!ASSETS.find((a) => feedOf(a).toLowerCase() === feed)?.push;
+
+/**
+ * Whether reading the price now could settle this market. A keyless settle needs a push
+ * price published within PUSH_WINDOW_SECS of the close, or (as a rescue) any later price once
+ * RESCUE_AFTER_SECS have passed; between the two there is nothing to try, so no RPC calls.
+ */
+function worthTrying(t: Tracked, now: number) {
+  if (now < t.expiry) return false;
+  if (keyUsable()) return true;
+  const since = now - t.expiry;
+  return since <= PUSH_WINDOW_SECS + 60 || since >= RESCUE_AFTER_SECS;
+}
+
 async function settleExpired(now: number) {
-  const all = await program.account.market.all();
-  const me = payer.publicKey.toBase58();
-  const hex = (bytes: number[]) => "0x" + Buffer.from(bytes).toString("hex");
-  for (const { publicKey: market, account: m } of all) {
-    const expiry = m.expiryTs.toNumber();
-    const open = "open" in (m.status as object);
-    const key = market.toBase58();
-    if (open && now >= expiry) {
-      if (Date.now() - (failedAt.get(key) ?? 0) < RETRY_AFTER_MS) continue;
-      try {
-        const how = await settleOne(market, hex(m.pythFeedId as number[]), expiry, now);
-        if (!how) continue; // waiting for a price
-        log(`settled ${key.slice(0, 6)} ${how}`);
-      } catch (e) {
-        failedAt.set(key, Date.now());
-        log(`settle ${key.slice(0, 6)} failed:`, err(e));
-        continue;
-      }
-    }
-    if (m.creator.toBase58() !== me) continue;
-    if (!open || now >= expiry) {
-      const fresh = await program.account.market.fetch(market);
-      if ("settled" in (fresh.status as object) && !fresh.creatorWithdrawn) {
+  // Newest first: a keyless settle must land within PUSH_WINDOW_SECS of the close.
+  let due = [...tracked.entries()]
+    .filter(([, t]) => !t.settled && canSettle(t.feed) && worthTrying(t, now))
+    .sort(([, a], [, b]) => b.expiry - a.expiry);
+  if (!keyUsable() && due.length) {
+    // One push read per feed, not per market; skip markets whose feed has no price after
+    // their close yet (a stalled feed would otherwise be read for every one of its markets).
+    const feeds = [...new Set(due.map(([, t]) => t.feed))].filter((f) => (staleFeedUntil.get(f) ?? 0) <= Date.now());
+    const latest = new Map<string, number>();
+    await Promise.all(
+      feeds.map(async (f) => {
         try {
-          await program.methods.withdrawBacking().accounts({ market, creatorToken: ata, tokenProgram: TOKEN_PROGRAM_ID } as never).rpc();
-          log(`recycled backing from ${key.slice(0, 6)} (outcome $${fromFp(fresh.outcome).toPrecision(7)}, ${fresh.tradeCount} trades)`);
-        } catch (e) {
-          log(`withdraw ${key.slice(0, 6)} failed:`, err(e));
-        }
-      }
+          const at = (await readPushPrice(connection, f)).publishTime;
+          latest.set(f, at);
+          if (now - at > STALE_FEED_SECS) staleFeedUntil.set(f, Date.now() + STALE_RECHECK_MS);
+        } catch {}
+      }),
+    );
+    due = due.filter(([, t]) => (latest.get(t.feed) ?? 0) >= t.expiry);
+  }
+  for (const [key, t] of due) {
+    if (Date.now() - (failedAt.get(key) ?? 0) < RETRY_AFTER_MS) continue;
+    try {
+      const how = await settleOne(t.market, t.feed, t.expiry, now);
+      if (how) {
+        log(`settled ${key.slice(0, 6)} ${how}`);
+        t.settled = true;
+        if (!t.mine) tracked.delete(key);
+      } // else waiting for a price
+    } catch (e) {
+      failedAt.set(key, Date.now());
+      log(`settle ${key.slice(0, 6)} failed:`, err(e));
+    }
+  }
+  for (const [key, t] of tracked) {
+    if (!t.settled || !t.mine) continue;
+    if (Date.now() - (failedAt.get(key) ?? 0) < RETRY_AFTER_MS) continue;
+    try {
+      await program.methods.withdrawBacking().accounts({ market: t.market, creatorToken: ata, tokenProgram: TOKEN_PROGRAM_ID } as never).rpc();
+      tracked.delete(key);
+      log(`recycled backing from ${key.slice(0, 6)}`);
+    } catch (e) {
+      failedAt.set(key, Date.now());
+      log(`withdraw ${key.slice(0, 6)} failed:`, err(e));
     }
   }
 }
@@ -189,7 +277,8 @@ async function settleExpired(now: number) {
 log(`keeper ${payer.publicKey.toBase58()} on ${program.programId.toBase58()} · Hermes key: ${keyUsable() ? "yes" : "no"}`);
 do {
   try {
-    const now = await chainNow();
+    const now = nowSecs();
+    if (Date.now() - lastScan > RESCAN_MS) await rescan();
     await settleExpired(now);
     await openMarkets(now);
   } catch (e) {
